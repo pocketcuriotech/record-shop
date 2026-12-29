@@ -10,6 +10,8 @@ A 90s basement record store you can dig through. Flip through crates, pull a rec
 - **Mac (macOS 12 or newer):** download [record-shop-mac.zip](downloads/record-shop-mac.zip), unzip it, and run "Install Record Shop". Apple hasn't checked this app, so your Mac will block it the first time; "Read me.txt" inside shows how to allow it.
 - **From this folder:** `bash start.sh`, then open http://localhost:8733. Add `--check` to test the live connections.
 
+New to this? The [Windows install guide with pictures](docs/How_to_install_Record_Shop.pdf) walks you through it.
+
 Installed apps check `version.txt` here and offer new versions inside the shop.
 
 ## Good to know
