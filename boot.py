@@ -8,6 +8,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 HOME = Path(os.environ.get("CRATE_DIGGER_DATA") or Path.home() / ".crate-digger")
 RESTART = 42                                        # the server exits with this after installing an update
+BUSY = 43                                           # and with this when something else has the port
 
 
 def version(folder):
@@ -44,6 +45,8 @@ class Shop:
                 return 0
             if code == RESTART:
                 continue
+            if code == BUSY:
+                return code
             if code and app != self.bundled and time.time() - began < 15:       # a bad update: set it aside
                 app.rename(HOME / ("app-broken-%d" % time.time()))
                 continue

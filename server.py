@@ -589,7 +589,8 @@ def main(argv=None, started=None):
     try:
         httpd = ThreadingHTTPServer(("0.0.0.0" if args.lan else "127.0.0.1", args.port), Handler)
     except OSError:
-        sys.exit("Port %d is busy. The app may already be running; if not, add --port 8734." % args.port)
+        print("Port %d is busy. The app may already be running; if not, add --port 8734." % args.port, file=sys.stderr)
+        sys.exit(43)                                # boot.py knows this isn't the app's fault
     print("Crate Digger is open at http://localhost:%d  (Ctrl+C to close)" % args.port, flush=True)
     if started:
         started(httpd)
