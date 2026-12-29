@@ -1,5 +1,7 @@
 # Record Shop
 
+**Version 1.0, the first pressing.**
+
 A 90s basement record store you can dig through. Flip through crates, pull a record, put it on the turntable, and keep the good ones. The music comes from YouTube and SoundCloud through their own players.
 
 ## Install
@@ -16,8 +18,8 @@ Installed apps check `version.txt` here and offer new versions inside the shop.
 - The shop only answers this computer, unless you start it with `--lan`. That lets anyone on your network open it and change your crates, so use it only at home.
 - "Change the bins" in the shop adds, edits, reorders or puts away genres. `bins.json` is only the starter set.
 - Lookups use the unofficial [ytmusicapi](https://github.com/sigma67/ytmusicapi) library, so a change at YouTube can break them until it is updated.
-- Keys: up/down flip, left/right jump between artists, Enter pulls a record, P plays it, S adds it to your stack, L changes the lava lamp, Esc goes back.
+- Keys: up/down flip, left/right jump between artists, Enter pulls a record, P plays it, S adds it to your stack, Esc goes back.
 
 ## Layout
 
-`server.py` looks up music and saves crates. `static/` is the shop itself: `shop.js` is the 3D room, `app.js` the buttons, `player.js` the music, `sound.js` the shop noises. `boot.py` and `updates.py` run and update the installed apps. `mac/` and `windows/` build them. `lib/` and `static/vendor/` are other people's open source work, with their licences.
+`server.py` looks up music and saves crates. `static/` is the shop itself: `shop.js` is the 3D room, `app.js` the buttons, `tour.js` the first-visit tour, `player.js` the music, `sound.js` the shop noises. `boot.py` and `updates.py` run and update the installed apps. `mac/` and `windows/` build them. `lib/` and `static/vendor/` are other people's open source work, with their licences.

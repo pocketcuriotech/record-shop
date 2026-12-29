@@ -2,6 +2,7 @@ import { api, art, store } from "./api.js";
 import { player, soundcloudRecords } from "./player.js";
 import { sound, rain, thunder, shopVolume, playing } from "./sound.js";
 import { createShop } from "./shop.js";
+import { createTour } from "./tour.js";
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const btn = (textContent, onclick, className = "s", more = {}) => el("button", { type: "button", textContent, onclick, className, ...more });
@@ -221,7 +222,7 @@ function openYt() { const ids = flat().map(t => t.videoId).filter(Boolean); if (
 /* ---------- buttons ---------- */
 $("pull").onclick = () => pullOut(); $("digPlay").onclick = () => playRec(dig.recs[dig.at]); $("toStack").onclick = () => toStack(dig.recs[dig.at]); $("restock").onclick = () => openBin(dig.bin, true);
 for (const [id, m] of [["stackBtn", "stack"], ["cratesBtn", "crates"]]) $(id).onclick = () => drawerMode != m && openDrawer(m); $("mine").onclick = () => ["stack", "crates"].includes(drawerMode) ? closeDrawer() : openDrawer(stack.length ? "stack" : "crates"); $("binsBtn").onclick = () => { putDesk(); openDrawer("bins"); };
-const lights = () => { isNight = !isNight; keepLocal("night", isNight); sound.click(); $("night").ariaPressed = isNight; shop.night(isNight); }; $("night").onclick = lights;
+const lights = () => { isNight = !isNight; keepLocal("night", isNight); sound.click(); shop.night(isNight); };
 let isRain = local("rain", false), isLit = local("incense", true), storming; $("rainVol").value = local("rainVol", 50);
 const bolt = () => { storming = setTimeout(() => { if (document.visibilityState == "visible") { shop.flash(); setTimeout(thunder, 900 + Math.random() * 2600); } bolt(); }, 14000 + Math.random() * 30000); };
 const weather = v => { isRain = v; keepLocal("rain", v); $("rain").ariaPressed = v; $("rainVol").hidden = !v; shop.rain(v); rain(v, $("rainVol").value / 100); clearTimeout(storming); if (v) bolt(); };
@@ -248,23 +249,40 @@ $("desk").onsubmit = tryTo(async e => { e.preventDefault(); const s = $("q").val
   clerk(`Results for ${s}`, () => api.search(s)); });
 $("binSel").onchange = e => { const b = bins.find(x => x.id === e.target.value); e.target.value = ""; if (b) openBin(b); };
 
+/* ---------- the tour (first visit, or from the settings) ---------- */
+const plain = () => { gear(false); $("lava").hidden = true; closeDrawer(); putDesk(); }, inRoom = () => { plain(); if (document.body.dataset.view != "room") toRoom(); }, near = id => () => $(id).getBoundingClientRect();
+const inBin = () => { plain(); if (document.body.dataset.view != "dig") { if (held) goBack(); else if (dig?.bin) toDig(); else openBin(byId(floor[Math.min(2, floor.length - 1)])); } };
+const tour = createTour({ onEnd: () => { keepLocal("toured", 1); inRoom(); $("shop").focus({ preventScroll: true }); }, steps: [
+  { title: () => `Welcome to ${local("shopName", DEFAULT)}`, text: "A basement full of records from YouTube Music and SoundCloud. Here's how to dig, listen and keep what you like. It takes about a minute.", go: inRoom },
+  { title: "Pick a bin", text: "Every bin is a genre. Click one to walk up to it. The records change each time you restock, so there's always more to find.", go: inRoom, at: () => shop.spot("bin", floor[Math.min(2, floor.length - 1)]) },
+  { title: "Flip through", text: "Scroll, drag, or press the up and down keys to flip. Click a divider tab to jump to that artist, or any sleeve to bring it forward.", go: inBin, at: () => shop.spot("dig") },
+  { title: "Found something?", text: "Pull it out to see the track list. Play it to hear it now. Add it to your stack to listen later. Restock the bin for a fresh batch.", go: inBin, at: near("digBtns") },
+  { title: "Listen", text: "The record goes on the turntable and its video plays on the TV. Pause, skip, or flip to side B. You can go back to digging while it plays.", go: () => { plain(); if (document.body.dataset.view != "play") toPlayer(); }, at: () => shop.spot("player") },
+  { title: "Your stack and crates", text: "The stack is what you want to hear next. Crates are for keeps: choose Keep it on any record and it's saved, even after you close the shop. Make as many crates as you like. Both are under this button.", go: inRoom, at: near("mine") },
+  { title: "Ring the bell", text: "Looking for something? Ring the bell on the counter. Search for an artist or album, or paste a YouTube or SoundCloud link. The clerk puts what turns up in the Clerk's pulls bin.", go: inRoom, at: () => shop.spot("bell") },
+  { title: "Make it your shop", text: "Ring the bell and choose Change the bins to get here. Make a bin for any genre, edit the artists in it, put bins away, or bring others out from the back room.", go: () => { inRoom(); openDrawer("bins"); }, at: near("drawer") },
+  { title: "That's the shop", text: "Sound levels and this tour are under the cog. Have a poke around while you're here. Not everything is just decoration.", go: inRoom, at: near("gear") },
+] });
+$("tourBtn").onclick = () => tour.start();
+
 /* ---------- open the shop ---------- */
 const openClerk = () => { const p = pileOf.get("clerk"); if (p?.recs.length) return resume(p); say("Ask for something and the clerk will pull records for you."); openDesk(); };
-const onTap = u => { const f = { bin: () => u.id == "clerk" ? openClerk() : openBin(bins.find(b => b.id === u.id)), crate: () => openCrate(u.id), player: () => document.body.dataset.view == "room" && toPlayer(), stack: () => openDrawer("stack"), switch: lights, sign: rename, window: () => weather(!isRain), incense, lava, flyer: friend, bell: ringBell, record: () => u.id === dig.at ? pullOut() : flip(u.id - dig.at), tab: () => flip(u.id - dig.at), held: () => held?.sides && playRec(held), disc: () => {
+const onTap = u => { const f = { bin: () => u.id == "clerk" ? openClerk() : openBin(bins.find(b => b.id === u.id)), crate: () => openCrate(u.id), player: () => document.body.dataset.view == "room" && toPlayer(), stack: () => openDrawer("stack"), switch: lights, sign: rename, window: () => weather(!isRain), incense, lava, flyer: friend, bell: ringBell, gold: () => say("The first pressing. Version 1.0, December 2026."), record: () => u.id === dig.at ? pullOut() : flip(u.id - dig.at), tab: () => flip(u.id - dig.at), held: () => held?.sides && playRec(held), disc: () => {
   if (document.body.dataset.view == "pull") return held?.sides && playRec(held); const t = player.track; if (!t || !(u.frac >= 0 && u.frac <= 1)) return; const s = t.rec.sides[sideOf(t.rec, t)], tot = s.reduce((a, x) => a + (x.seconds || 200), 0); let at = 0; for (const x of s) { at += (x.seconds || 200) / tot; if (u.frac <= at) return jump(x); } } }[u.type]; f?.(); };
-const tipFor = u => ({ bin: () => u.id == "clerk" ? "Clerk's pulls" : bins.find(b => b.id === u.id)?.name, crate: () => store.crates.find(c => c.id === u.id)?.name, player: () => document.body.dataset.view == "room" ? "Turntable" : "", stack: () => "My stack", switch: () => isNight ? "Lights on" : "Night mode", sign: () => "Rename the shop", window: () => isRain ? "Clear skies" : "Make it rain", lava: () => "Change the lamp color", bell: () => "Ring the bell", flyer: () => `Dig through ${FRIEND.name}'s records`, incense: () => isLit ? "Put out the incense" : "Light the incense", record: () => u.id !== dig?.at && dig?.recs[u.id] ? line(dig.recs[u.id]) : "", tab: () => "", held: () => "Play it", disc: () => document.body.dataset.view == "pull" ? "Play it" : "Drop the needle here" })[u.type]?.();
+const tipFor = u => ({ bin: () => u.id == "clerk" ? "Clerk's pulls" : bins.find(b => b.id === u.id)?.name, crate: () => store.crates.find(c => c.id === u.id)?.name, player: () => document.body.dataset.view == "room" ? "Turntable" : "", stack: () => "My stack", switch: () => isNight ? "Lights on" : "Night mode", sign: () => "Rename the shop", window: () => isRain ? "Clear skies" : "Make it rain", lava: () => "Change the lamp color", bell: () => "Ring the bell", gold: () => "First pressing, version 1.0", flyer: () => `Dig through ${FRIEND.name}'s records`, incense: () => isLit ? "Put out the incense" : "Light the incense", record: () => u.id !== dig?.at && dig?.recs[u.id] ? line(dig.recs[u.id]) : "", tab: () => "", held: () => "Play it", disc: () => document.body.dataset.view == "pull" ? "Play it" : "Drop the needle here" })[u.type]?.();
 (async () => {
   try {
     shop = window.shop = await createShop({ canvas, art, shopName: local("shopName", DEFAULT), night: isNight, low: new URLSearchParams(location.search).has("low"), on: { tap: onTap, frame: onFrame, hover: (u, e) => { const t = u && $("loading").style.opacity === "0" && tipFor(u); $("tip").hidden = !t; if (t) { $("tip").textContent = t; $("tip").style.left = Math.min(e.clientX, innerWidth - 200) + "px"; $("tip").style.top = Math.min(e.clientY, innerHeight - 60) + "px"; } } } });
   } catch (e) { console.error(e); $("loading").textContent = "The shop needs 3D graphics (WebGL), and this browser has them turned off. Try Chrome or Safari."; return; }
-  document.title = local("shopName", DEFAULT); $("night").ariaPressed = isNight;
+  document.title = local("shopName", DEFAULT);
   let shelf; try { [shelf] = await Promise.all([api.bins(), store.load()]); } catch (e) { $("loading").textContent = e.message; return; }
-  takeBins(shelf); refresh(); lavaIs(local("lava", null)); if (!isLit) shop.incense(false); if (isRain) weather(true); setStack(stack); drawSide(); player.onChange(); $("loading").style.opacity = 0; $("shop").focus({ preventScroll: true });
+  takeBins(shelf); refresh(); lavaIs(local("lava", null)); if (!isLit) shop.incense(false); if (isRain) weather(true); setStack(stack); drawSide(); player.onChange(); $("loading").style.opacity = 0; $("shop").focus({ preventScroll: true }); if (!local("toured", 0)) tour.start();
 })();
 
 /* ---------- updates (only the installed Mac and Windows apps ever offer one) ---------- */
 async function checkUpdate() {
   let u; try { u = await api.update(); } catch { return; }
+  if (u.version) $("build").textContent = "Build " + u.version;
   if (!u.available || local("skipUpdate", "") === u.available) return;
   $("updateText").textContent = "There's a new version of the shop. It takes a few seconds, and your crates and bins stay as they are."; $("update").hidden = false;
   $("updateNo").onclick = () => { keepLocal("skipUpdate", u.available); $("update").hidden = true; };
