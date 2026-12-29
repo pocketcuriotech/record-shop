@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Crate Digger</title><link rel="icon" type="image/png" href="icon.png"><link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script></head>
+<body data-view="room">
+<canvas id="shop" tabindex="0" aria-label="The record shop. In a bin, use up and down to flip, left and right to jump between artists, Enter to pull a record out."></canvas>
+<p id="loading">Unlocking the shop...</p>
+<div id="screen" hidden><div id="yt"></div><div id="sc"></div></div>
+<div id="tip" hidden></div>
+
+<div id="left"><button id="back" class="b w">Back to the shop</button>
+  <div id="dock" hidden><div id="dockTv"></div><p id="dockNow"></p><div class="row"><button class="s" data-do="toggle">Pause</button><button class="s" data-do="next">Next</button><button class="s" data-do="player">Go to player</button></div></div></div>
+<div id="right"><button id="stackBtn" class="b">My stack: 0</button><button id="cratesBtn" class="b g">My crates</button><button id="night" class="b w" aria-pressed="false">Night mode</button><span class="wx"><button id="rain" class="b w" aria-pressed="false">Rain</button><input id="rainVol" type="range" min="5" max="100" aria-label="Rain volume" hidden></span><span class="wx"><button id="snd" class="b w" aria-pressed="true">Shop sounds on</button><input id="sndVol" type="range" min="5" max="100" aria-label="Shop sounds volume"></span></div>
+
+<form id="desk" class="card in-room"><i class="tape"></i>
+  <label for="q">Ask at the counter</label><div class="row"><input id="q" placeholder="Artist, album, or a YouTube or SoundCloud link" required><button class="b">Find it</button></div>
+  <div class="row"><label for="binSel" class="small" style="flex-basis:100%">Or walk to a bin</label><select id="binSel"><option value="">Pick a bin</option></select><button type="button" id="binsBtn" class="s">Change the bins</button></div></form>
+
+<div id="digCard" class="card in-dig" aria-live="polite"><i class="tape"></i><h2 id="dArtist"></h2><p id="dTitle"></p><p id="dWhere" class="small"></p></div>
+<div id="digBtns" class="acts in-dig"><button id="pull" class="b">Pull it out</button><button id="digPlay" class="b w">Play it</button><button id="toStack" class="b g">Add to my stack</button><button id="restock" class="b w">Restock bin</button></div>
+<p id="hint" class="in-dig">Scroll or drag to flip. Click a tab to jump to an artist.</p>
+<p id="msg" class="card" hidden></p>
+
+<section id="pullCard" class="card in-pull" aria-label="The record you pulled"><i class="tape"></i><div id="pullBody"></div></section>
+<section id="sideCard" class="card in-play" aria-label="Now playing"><i class="tape"></i><h2 id="sideName"></h2><p id="sideRec"></p><ol id="sideList"></ol>
+  <div class="row"><button class="s" data-do="prev">Previous</button><button class="s" data-do="toggle">Pause</button><button class="s" data-do="next">Next</button><a id="ext" class="s" target="_blank" rel="noopener">Open original</a></div></section>
+<div id="playBtns" class="acts in-play"><button id="flipBtn" class="b w">Flip to side B</button><button id="simBtn" class="b w">Dig for similar</button><div class="keep"><button id="keep" class="b g">Keep it</button><select class="crateSel" aria-label="Crate to keep it in"></select></div><button id="putBack" class="b r">Put it back</button></div>
+
+<aside id="drawer" class="card" hidden aria-label="Panel"><div class="row"><h2 id="drawerTitle"></h2><button id="closeDrawer" class="s">Close</button></div><div id="drawerBody"></div></aside>
+<dialog id="ask" class="card"><form method="dialog"><label id="askLabel" for="askIn"></label><input id="askIn" maxlength="60"><div class="row"><button value="ok" class="b">OK</button><button value="" formnovalidate class="b w">Cancel</button></div></form></dialog>
+<div id="update" class="card" role="status" hidden><p id="updateText"></p><div class="row"><button id="updateGo" class="b g">Update now</button><button id="updateNo" class="b w">Later</button></div></div>
+<div id="toast" role="status"></div>
+<script type="module" src="app.js"></script>
+</body></html>

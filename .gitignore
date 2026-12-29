@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.DS_Store
+.venv/
+_to_delete/
+previous/
+data/
+Record Shop.app/

@@ -1,0 +1,22 @@
+# Record Shop
+
+A 90s basement record store you can dig through. Flip through crates, pull a record, put it on the turntable, and keep the good ones. The music comes from YouTube and SoundCloud through their own players.
+
+## Install
+
+- **Windows 10 or 11:** download [record-shop-windows.zip](downloads/record-shop-windows.zip), extract it, and run "Install Record Shop".
+- **Mac with an Apple chip:** build the app with `python3 mac/build.py . .` (needs `pip install ziglang pillow`), then double-click "Install Mac App.command". It uses Python 3.10 or newer from python.org.
+- **From this folder:** `bash start.sh`, then open http://localhost:8733. Add `--check` to test the live connections.
+
+Installed apps check `version.txt` here and offer new versions inside the shop.
+
+## Good to know
+
+- Crates and bins are saved in `~/.crate-digger` on your own computer. Nothing is uploaded.
+- "Change the bins" in the shop adds, edits, reorders or puts away genres. `bins.json` is only the starter set.
+- Lookups use the unofficial [ytmusicapi](https://github.com/sigma67/ytmusicapi) library, so a change at YouTube can break them until it is updated.
+- Keys: up/down flip, left/right jump between artists, Enter pulls a record, P plays it, S adds it to your stack, Esc goes back.
+
+## Layout
+
+`server.py` looks up music and saves crates. `static/` is the shop itself: `shop.js` is the 3D room, `app.js` the buttons, `player.js` the music, `sound.js` the shop noises. `boot.py` and `updates.py` run and update the installed apps. `mac/` and `windows/` build them. `lib/` and `static/vendor/` are other people's open source work, with their licences.

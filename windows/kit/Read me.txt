@@ -1,0 +1,19 @@
+RECORD SHOP FOR WINDOWS
+
+1. Unzip this whole folder (right-click the zip, then Extract All).
+2. Double-click "Install Record Shop".
+   If Windows says it protected your PC, click "More info", then "Run anyway".
+3. The shop opens by itself. After that, use the Record Shop icon on your desktop.
+
+Closing the shop's window closes the app.
+It needs 64-bit Windows 10 or 11 and an internet connection.
+
+BRINGING YOUR CRATES FROM THE MAC
+Your crates are in a hidden folder called .crate-digger in your Mac home folder.
+In Finder, choose Go > Go to Folder, type ~/.crate-digger and press Return.
+Copy crates.json and bins.json to C:\Users\<your name>\.crate-digger on this
+computer while the shop is closed. The two computers don't stay in sync.
+
+UPDATING
+The shop checks GitHub when it opens. If there is a new version, a card pops up
+in the shop: click "Update now". Your crates and bins stay.
