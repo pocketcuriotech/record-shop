@@ -1,0 +1,26 @@
+RECORD SHOP FOR MAC
+
+Needs macOS 12 or newer and an internet connection. Works on Apple and Intel Macs.
+
+1. Unzip the download and open the folder.
+2. Double-click "Install Record Shop".
+3. The first time, your Mac will say it can't verify it. That's because this is a
+   homemade app that Apple hasn't checked. Only go on if you trust whoever gave it
+   to you. Click Done (not Move to Trash), then:
+     - Open the Apple menu > System Settings > Privacy & Security.
+     - Scroll down to Security and click "Open Anyway" next to Install Record Shop.
+     - Confirm, and enter your Mac password if it asks.
+   The button only stays there for about an hour after step 2.
+4. A window shows the progress. If your Mac doesn't have Python, it downloads a
+   private copy first (about 23 MB). Then the shop opens.
+
+After that, open Record Shop from your Applications folder.
+
+UPDATING
+The shop checks GitHub when it opens. If there is a new version, a card pops up
+in the shop: click "Update now". Your crates and bins stay.
+
+REMOVING IT
+Drag Record Shop from Applications to the Trash. Your crates and bins are kept in a
+hidden folder called .crate-digger in your home folder. In Finder, choose Go > Go to
+Folder and type ~/.crate-digger to find it, and trash it too if you don't want them.

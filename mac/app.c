@@ -47,6 +47,8 @@ static int probe(void) {
 
 static int findPython(char *out, size_t cap) {
   struct stat st;
+  snprintf(out, cap, "%s/.crate-digger/python/bin/python3.13", getenv("HOME") ? getenv("HOME") : "");      // the copy our installer fetched
+  if (!stat(out, &st) && access(out, X_OK) == 0) return 1;
   for (int h = 0; h < 3; h++) for (int v = 14; v >= 10; v--) {
     if (h == 0) snprintf(out, cap, "/Library/Frameworks/Python.framework/Versions/3.%d/bin/python3.%d", v, v); else snprintf(out, cap, "%s/python3.%d", h == 1 ? "/opt/homebrew/bin" : "/usr/local/bin", v);
     if (!stat(out, &st) && access(out, X_OK) == 0) return 1;
@@ -70,7 +72,7 @@ static void startShop(void) {
   if (p == -1) { ask("Something else is using the shop's spot", "Another program on this Mac is using port 8733. Close it, then open Record Shop again.", "Quit", NULL); msg1(app, "terminate:", NULL); return; }
   if (p == 0) {
     char py[512], boot[2048], log[1024], home[1024]; const char *res = M(const char *)(msg(msg(C("NSBundle"), "mainBundle"), "resourcePath"), S("UTF8String")); snprintf(boot, sizeof boot, "%s/app/boot.py", res);
-    if (!findPython(py, sizeof py)) { if (ask("Record Shop needs Python", "Install Python 3.10 or newer from python.org, then open Record Shop again.", "Open python.org", "Quit")) msg1(msg(C("NSWorkspace"), "sharedWorkspace"), "openURL:", url("https://www.python.org/downloads/macos/")); msg1(app, "terminate:", NULL); return; }
+    if (!findPython(py, sizeof py)) { if (ask("Record Shop needs Python", "Run Install Record Shop again to set it up, or install Python 3.10 or newer from python.org.", "Open python.org", "Quit")) msg1(msg(C("NSWorkspace"), "sharedWorkspace"), "openURL:", url("https://www.python.org/downloads/macos/")); msg1(app, "terminate:", NULL); return; }
     snprintf(home, sizeof home, "%s/.crate-digger", getenv("HOME") ? getenv("HOME") : "/tmp"); mkdir(home, 0700); snprintf(log, sizeof log, "%s/app-log.txt", home);
     char *argv[] = {py, "-I", "-B", boot, NULL}; posix_spawn_file_actions_t f; posix_spawnattr_t at; posix_spawn_file_actions_init(&f); posix_spawnattr_init(&at);
     posix_spawn_file_actions_addopen(&f, 0, "/dev/null", O_RDONLY, 0); posix_spawn_file_actions_addopen(&f, 1, log, O_WRONLY | O_CREAT | O_TRUNC, 0600); posix_spawn_file_actions_adddup2(&f, 1, 2);
@@ -81,7 +83,7 @@ static void startShop(void) {
 
 /* ---------- things macOS tells us ---------- */
 static void shopReady(id self, SEL c) { (void)self; (void)c; msg1(web, "loadRequest:", msg1(C("NSURLRequest"), "requestWithURL:", url(SHOP))); }
-static void shopFailed(id self, SEL c) { (void)self; (void)c; if (ask("The shop couldn't open", "Details are in the hidden folder .crate-digger in your home folder, in app-log.txt and log.txt. Send those to Claude.", "Quit", NULL)) msg1(app, "terminate:", NULL); }
+static void shopFailed(id self, SEL c) { (void)self; (void)c; if (ask("The shop couldn't open", "Details are in the hidden folder .crate-digger in your home folder, in app-log.txt and log.txt.", "Quit", NULL)) msg1(app, "terminate:", NULL); }
 static void launched(id self, SEL c, id n) { (void)self; (void)c; (void)n; M(void, BOOL)(app, S("activateIgnoringOtherApps:"), 1); startShop(); }
 static BOOL lastClosed(id self, SEL c, id a) { (void)self; (void)c; (void)a; return 1; }
 static void willQuit(id self, SEL c, id n) { (void)self; (void)c; (void)n; quitting = 1; if (child > 0) { kill(-child, SIGTERM); for (int i = 0; i < 20 && waitpid(child, NULL, WNOHANG) == 0; i++) usleep(50000); } }

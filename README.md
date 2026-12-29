@@ -7,7 +7,7 @@ A 90s basement record store you can dig through. Flip through crates, pull a rec
 ## Install
 
 - **Windows 10 or 11:** download [record-shop-windows.zip](downloads/record-shop-windows.zip), extract it, and run "Install Record Shop".
-- **Mac with an Apple chip:** build the app with `python3 mac/build.py . .` (needs `pip install ziglang pillow`), then double-click "Install Mac App.command". It uses Python 3.10 or newer from python.org.
+- **Mac (macOS 12 or newer):** download [record-shop-mac.zip](downloads/record-shop-mac.zip), unzip it, and run "Install Record Shop". Apple hasn't checked this app, so your Mac will block it the first time; "Read me.txt" inside shows how to allow it.
 - **From this folder:** `bash start.sh`, then open http://localhost:8733. Add `--check` to test the live connections.
 
 Installed apps check `version.txt` here and offer new versions inside the shop.
@@ -22,4 +22,4 @@ Installed apps check `version.txt` here and offer new versions inside the shop.
 
 ## Layout
 
-`server.py` looks up music and saves crates. `static/` is the shop itself: `shop.js` is the 3D room, `app.js` the buttons, `tour.js` the first-visit tour, `player.js` the music, `sound.js` the shop noises. `boot.py` and `updates.py` run and update the installed apps. `mac/` and `windows/` build them. `lib/` and `static/vendor/` are other people's open source work, with their licences.
+`server.py` looks up music and saves crates. `static/` is the shop itself: `shop.js` is the 3D room, `app.js` the buttons, `tour.js` the first-visit tour, `player.js` the music, `sound.js` the shop noises. `boot.py` and `updates.py` run and update the installed apps. `mac/` and `windows/` build them: run `pack.py` in either one. `lib/` and `static/vendor/` are other people's open source work, with their licences.
