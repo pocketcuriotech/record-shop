@@ -6,6 +6,24 @@ const script = (src, ready) => new Promise((ok, no) => {
 });
 let ytReady, scReady, yt, sc, pendingSkip, failures = 0, turn = 0, scAt = 0, scLen = 0;
 
+const scApi = () => scReady ??= script("https://w.soundcloud.com/player/api.js", ok => ok()).catch(e => { scReady = null; throw e; });
+
+// Every track behind a SoundCloud artist or playlist, one record each, read through SoundCloud's own player.
+export async function soundcloudRecords(scUrl) {
+  await scApi(); const f = document.createElement("iframe"); f.className = "peek"; f.title = "SoundCloud lookup"; f.tabIndex = -1; f.setAttribute("aria-hidden", "true");
+  f.src = "https://w.soundcloud.com/player/?auto_play=false&url=" + encodeURIComponent(scUrl); document.body.append(f);
+  try {
+    const w = SC.Widget(f), late = new Promise((_, no) => setTimeout(() => no(new Error("SoundCloud didn't answer. Check your connection and try again.")), 20000));
+    await Promise.race([new Promise(ok => w.bind(SC.Widget.Events.READY, ok)), late]);
+    let all = []; for (let i = 0; i < 4; i++) { all = await Promise.race([new Promise(ok => w.getSounds(ok)), late]) || []; if (all.length && all.every(s => s.title)) break; await new Promise(r => setTimeout(r, 500)); }
+    return all.filter(s => s.title && s.streamable !== false && s.policy !== "BLOCK").map(s => {
+      const url = "https://api.soundcloud.com/tracks/" + s.id, artist = s.user?.username || "", art = s.artwork_url || s.user?.avatar_url || "";
+      return { id: "sc:" + url, source: "soundcloud", title: s.title, artist, artistId: "", year: String(s.display_date || s.created_at || "").slice(0, 4), cover: art.replace(/-large(\.\w+)/, "-t500x500$1"), link: s.permalink_url || "",
+        tracks: [{ id: "sc:" + url, source: "soundcloud", scUrl: url, title: s.title, artist, seconds: Math.round((s.duration || 0) / 1000) }] };
+    });
+  } finally { f.remove(); }
+}
+
 export const player = {
   list: [], at: -1, playing: false, onChange() {}, onNotice() {},
   get track() { return this.list[this.at]; },
@@ -65,8 +83,7 @@ export const player = {
     });
   },
   async soundcloud(t, me) {
-    scReady ??= script("https://w.soundcloud.com/player/api.js", ok => ok()).catch(e => { scReady = null; throw e; });
-    await scReady; if (me !== turn) return;
+    await scApi(); if (me !== turn) return;
     // A fresh frame per track keeps one track's events from being mistaken for another's.
     const f = document.createElement("iframe"); f.allow = "autoplay"; f.title = "SoundCloud player";
     f.src = "https://w.soundcloud.com/player/?visual=true&auto_play=true&url=" + encodeURIComponent(t.scUrl);

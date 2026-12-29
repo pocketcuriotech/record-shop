@@ -15,7 +15,7 @@ Installed apps check `version.txt` here and offer new versions inside the shop.
 - Crates and bins are saved in `~/.crate-digger` on your own computer. Nothing is uploaded.
 - "Change the bins" in the shop adds, edits, reorders or puts away genres. `bins.json` is only the starter set.
 - Lookups use the unofficial [ytmusicapi](https://github.com/sigma67/ytmusicapi) library, so a change at YouTube can break them until it is updated.
-- Keys: up/down flip, left/right jump between artists, Enter pulls a record, P plays it, S adds it to your stack, Esc goes back.
+- Keys: up/down flip, left/right jump between artists, Enter pulls a record, P plays it, S adds it to your stack, L changes the lava lamp, Esc goes back.
 
 ## Layout
 

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Crate Digger</title><link rel="icon" type="image/png" href="icon.png"><link rel="stylesheet" href="style.css">
+<title>Spin Again Records</title><link rel="icon" type="image/png" href="icon.png"><link rel="stylesheet" href="style.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script></head>
 <body data-view="room">
 <canvas id="shop" tabindex="0" aria-label="The record shop. In a bin, use up and down to flip, left and right to jump between artists, Enter to pull a record out."></canvas>
@@ -28,6 +28,7 @@
 
 <aside id="drawer" class="card" hidden aria-label="Panel"><div class="row"><h2 id="drawerTitle"></h2><button id="closeDrawer" class="s">Close</button></div><div id="drawerBody"></div></aside>
 <dialog id="ask" class="card"><form method="dialog"><label id="askLabel" for="askIn"></label><input id="askIn" maxlength="60"><div class="row"><button value="ok" class="b">OK</button><button value="" formnovalidate class="b w">Cancel</button></div></form></dialog>
+<div id="lava" class="card" hidden aria-label="Lava lamp color"><div class="row"><h2>Lava lamp</h2><button id="lavaClose" class="s">Done</button></div><div id="lavaSet" class="row"></div><div class="row"><label class="small" for="lavaOwn">Any color</label><input id="lavaOwn" type="color" value="#ff5a2a"></div></div>
 <div id="update" class="card" role="status" hidden><p id="updateText"></p><div class="row"><button id="updateGo" class="b g">Update now</button><button id="updateNo" class="b w">Later</button></div></div>
 <div id="toast" role="status"></div>
 <script type="module" src="app.js"></script>
