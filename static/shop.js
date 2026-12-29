@@ -167,7 +167,7 @@ const FLYERS = (() => {
   });
 })();
 for (let i = 0; i < 18; i++) plane(.72, .96, FLYERS[i], -8.96 + i * .003, rr(2.5, 4.9), -5 + rr(-.8, .6) + Math.floor(i / 3) * .92 + (i % 3) * .1, HALF, rr(-.12, .12));
-for (let i = 0; i < 8; i++) plane(.64, .85, FLYERS[18 + i], 3.75 + (i % 4) * .72 + rr(-.05, .05), 3.42 + Math.floor(i / 4) * .95 + rr(-.08, .08), -7.47 + i * .003, 0, rr(-.1, .1));
+for (let i = 0; i < 8; i++) plane(.64, .85, FLYERS[18 + i], 3.25 + (i % 4) * .7 + rr(-.05, .05), 3.42 + Math.floor(i / 4) * .95 + rr(-.08, .08), -7.47 + i * .003, 0, rr(-.1, .1));
 // H_Alchemist's flyer: his logo, drawn by hand in marker
 const friend = paper(tex(600, 800, (g, w, h) => {
   const P = (n = 1.6) => rr(-n, n), K = 1.28, X = x => 300 + (x - 208) * K, Y = y => 318 + (y - 214) * K;
