@@ -22,8 +22,17 @@ function sided(r) {                      // split the tracks into two sides of a
 const full = async r => sided(r.tracks ? r : { ...await api.album(r.id), year: r.year, cover: r.cover || undefined, artist: r.artist });
 const slim = ({ tracks, sides, ...r }) => r;
 
+/* ---------- the menu taped to the counter: it grows into the card, and shrinks back ---------- */
+let folding = null;
+const putDesk = () => { const a = folding; folding = null; $("desk").hidden = true; a?.cancel(); shop?.menuUp(true); };
+function deskMove(back) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
+  const d = $("desk"), to = { left: d.offsetLeft, top: d.offsetTop, width: d.offsetWidth, height: d.offsetHeight }, b = shop.menuBox(), small = `translate(${b.left + b.width / 2 - to.left - to.width / 2}px,${b.top + b.height / 2 - to.top - to.height / 2}px) scale(${b.width / to.width},${b.height / to.height})`;
+  return d.animate([{ transform: small }, { transform: "translate(0,0) scale(1,1) rotate(-.5deg)" }], { duration: back ? 260 : 420, easing: back ? "ease-in" : "cubic-bezier(.2,.9,.3,1.08)", direction: back ? "reverse" : "normal", fill: back ? "forwards" : "none" });
+}
+
 /* ---------- moving around ---------- */
-const setView = v => { document.body.dataset.view = v; $("back").textContent = v == "dig" || !dig ? "Back to the shop" : v == "pull" ? "Put it back" : "Back to digging"; $("tip").hidden = true; dockUpdate(); };
+const setView = v => { document.body.dataset.view = v; if (v != "room") putDesk(); $("back").textContent = v == "dig" || !dig ? "Back to the shop" : v == "pull" ? "Put it back" : "Back to digging"; $("tip").hidden = true; dockUpdate(); };
 function toRoom() { shop.letGo(false); shop.closeDig(); dig = null; $("msg").hidden = true; setView("room"); shop.goto("room"); }
 function toDig() { if (!dig) return toRoom(); setView("dig"); shop.goto("dig"); drawDig(); $("shop").focus(); }
 async function goBack() { const v = document.body.dataset.view; if (v == "dig") return toRoom(); if (v == "pull") { sound.slide(); shop.letGo(); held = null; } toDig(); }
@@ -64,7 +73,7 @@ canvas.addEventListener("pointerup", e => { const was = y0; y0 = null; if (was !
 window.addEventListener("keydown", e => {
   if (e.target.closest("input,select,dialog") || e.metaKey || e.ctrlKey || e.altKey) return; const v = document.body.dataset.view;
   if (e.key === "l" && (v == "room" || v == "play")) return lava();
-  if (e.key === "Escape") { if (!$("lava").hidden) return lava(); if (!$("drawer").hidden) return closeDrawer(); if (v != "room") goBack(); return; }
+  if (e.key === "Escape") { if (!$("settings").hidden) { gear(false); return $("gear").focus(); } if (!$("desk").hidden) return closeDesk(); if (!$("lava").hidden) return lava(); if (!$("drawer").hidden) return closeDrawer(); if (v != "room") goBack(); return; }
   const onBtn = e.target.closest("button,a"), k = v == "dig" ? { ArrowDown: () => flip(1), ArrowUp: () => flip(-1), ArrowRight: () => hop(1), ArrowLeft: () => hop(-1), Enter: onBtn ? null : () => pullOut(), s: () => toStack(dig.recs[dig.at]), p: () => playRec(dig.recs[dig.at]) }[e.key] : v == "pull" ? { p: () => held && playRec(held) }[e.key] : null;
   if (k && dig?.recs.length) { e.preventDefault(); k(); }
 });
@@ -85,7 +94,7 @@ async function pullOut(r = dig?.recs[dig.at]) {
 const similar = a => clerk(`Similar to ${a.artist}`, () => api.similar(a.artistId));
 
 /* ---------- my stack ---------- */
-function setStack(s) { stack = s; keepLocal("stack", s); $("stackBtn").textContent = `My stack: ${s.length}`; shop.setStack(s); if (drawerMode == "stack") drawStack(); }
+function setStack(s) { stack = s; keepLocal("stack", s); $("stackBtn").textContent = `My stack: ${s.length}`; $("count").textContent = s.length; $("count").hidden = !s.length; $("mine").ariaLabel = `My records: ${s.length} in the stack`; shop.setStack(s); if (drawerMode == "stack") drawStack(); }
 function toStack(r) { if (!r) return; if (stack.some(x => x.id === r.id)) return say("That one's already in your stack."); sound.slide(); setStack([...stack, r.source == "soundcloud" || !r.artistId ? { ...slim(r), ...(r.tracks ? { tracks: r.tracks } : {}) } : slim(r)]); say(`${r.title} is in your stack.`); if (document.body.dataset.view == "dig") flip(1); }
 
 /* ---------- playing ---------- */
@@ -129,17 +138,18 @@ for (const b of document.querySelectorAll("[data-do]")) b.onclick = () => ({ tog
 const toPlayer = () => { shop.letGo(false); held = null; setView("play"); drawSide(player.track); shop.goto("play"); };
 
 /* ---------- the TV: the video is pinned to the 3D screen, or docked while you wander ---------- */
-let docked = true;
+let docked = true, small = local("onTv", false);      // small: the floating video is put away and plays on the shop's TV
+
 function warp(p) {                       // maps the 480x360 player onto four screen corners
   const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = p, dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2, sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3, d = dx1 * dy2 - dx2 * dy1, g = (sx * dy2 - dx2 * sy) / d, h = (dx1 * sy - sx * dy1) / d, w = 480, k = 360;
   return `matrix3d(${[(x1 - x0 + g * x1) / w, (y1 - y0 + g * y1) / w, 0, g / w, (x3 - x0 + h * x3) / k, (y3 - y0 + h * y3) / k, 0, h / k, 0, 0, 1, 0, x0, y0, 0, 1].map(n => n.toFixed(7)).join()})`;
 }
 function dockUpdate() {
-  if (!shop) return; const show = !!player.track && document.body.dataset.view != "play"; $("dock").hidden = !show; if (!player.track) return;
-  if (docked) { const b = $("dockTv").getBoundingClientRect(); $("screen").style.transform = b.width ? `translate(${b.left}px,${b.top}px) scale(${b.width / 480},${b.height / 360})` : "translate(-9999px)"; }
+  if (!shop) return; const show = !!player.track && document.body.dataset.view != "play"; $("dock").hidden = !show; $("dock").classList.toggle("mini", small); $("dockMin").textContent = small ? "Show video" : "Minimize"; $("dockWhere").textContent = small ? "On the TV" : "Now playing"; $("screen").classList.toggle("far", small && show); shop.onlyTv(small); if (!player.track) return;
+  if (docked && small) $("screen").style.transform = "translate(-9999px)"; else if (docked) { const b = $("dockTv").getBoundingClientRect(); $("screen").style.transform = b.width ? `translate(${b.left}px,${b.top}px) scale(${b.width / 480},${b.height / 360})` : "translate(-9999px)"; }
 }
 const onFrame = p => { const want = !p; if (want && !docked) { docked = true; dockUpdate(); } if (p) { docked = false; $("screen").style.transform = warp(p); } };
-addEventListener("resize", dockUpdate);
+addEventListener("resize", dockUpdate); $("dockMin").onclick = () => { small = !small; keepLocal("onTv", small); docked = true; dockUpdate(); shop.wake(); };
 
 /* ---------- crates ---------- */
 let crateId = local("crateId", null); const crate = (all = store.crates) => all.find(c => c.id === crateId) || all[0], pick = id => { crateId = id; keepLocal("crateId", id); };
@@ -161,7 +171,7 @@ const ask = (label, value) => new Promise(ok => { const d = $("ask"); $("askLabe
 
 /* ---------- side panel ---------- */
 let drawerMode = null; const thumb = r => el("img", { alt: "", src: art(r.cover) || "data:," });
-function openDrawer(m) { if (drawerMode == m) return closeDrawer(); drawerMode = m; $("drawer").hidden = false; ({ stack: drawStack, crates: drawCrates, bins: drawBins })[m](); $("closeDrawer").focus(); }
+function openDrawer(m) { if (drawerMode == m) return closeDrawer(); drawerMode = m; const mine = m != "bins"; $("tabs").hidden = !mine; $("drawerTitle").hidden = mine; $("stackBtn").ariaPressed = m == "stack"; $("cratesBtn").ariaPressed = m == "crates"; $("drawer").scrollTop = 0; $("drawer").hidden = false; ({ stack: drawStack, crates: drawCrates, bins: drawBins })[m](); $("closeDrawer").focus(); }
 function closeDrawer() { drawerMode = null; $("drawer").hidden = true; } $("closeDrawer").onclick = closeDrawer;
 function drawStack() {
   $("drawerTitle").textContent = "My stack"; $("drawerBody").replaceChildren(...(stack.length ? stack.map(r => el("div", { className: "it" }, el("div", { className: "head" }, thumb(r), el("b", { textContent: line(r) })), el("div", { className: "row" }, btn("Play", () => playRec(r)), btn("Keep it", tryTo(async () => { const a = await full(r); await keep(a, a.tracks); setStack(stack.filter(x => x.id !== r.id)); })), btn("Put it back", () => setStack(stack.filter(x => x.id !== r.id)))))) : [el("p", { textContent: "Your stack is empty. Add records while you dig, then come back here and listen through them." })]));
@@ -210,13 +220,14 @@ function openYt() { const ids = flat().map(t => t.videoId).filter(Boolean); if (
 
 /* ---------- buttons ---------- */
 $("pull").onclick = () => pullOut(); $("digPlay").onclick = () => playRec(dig.recs[dig.at]); $("toStack").onclick = () => toStack(dig.recs[dig.at]); $("restock").onclick = () => openBin(dig.bin, true);
-$("stackBtn").onclick = () => openDrawer("stack"); $("binsBtn").onclick = () => openDrawer("bins"); $("cratesBtn").onclick = () => openDrawer("crates");
+for (const [id, m] of [["stackBtn", "stack"], ["cratesBtn", "crates"]]) $(id).onclick = () => drawerMode != m && openDrawer(m); $("mine").onclick = () => ["stack", "crates"].includes(drawerMode) ? closeDrawer() : openDrawer(stack.length ? "stack" : "crates"); $("binsBtn").onclick = () => { putDesk(); openDrawer("bins"); };
 const lights = () => { isNight = !isNight; keepLocal("night", isNight); sound.click(); $("night").ariaPressed = isNight; shop.night(isNight); }; $("night").onclick = lights;
 let isRain = local("rain", false), isLit = local("incense", true), storming; $("rainVol").value = local("rainVol", 50);
 const bolt = () => { storming = setTimeout(() => { if (document.visibilityState == "visible") { shop.flash(); setTimeout(thunder, 900 + Math.random() * 2600); } bolt(); }, 14000 + Math.random() * 30000); };
 const weather = v => { isRain = v; keepLocal("rain", v); $("rain").ariaPressed = v; $("rainVol").hidden = !v; shop.rain(v); rain(v, $("rainVol").value / 100); clearTimeout(storming); if (v) bolt(); };
 $("rain").onclick = () => { weather(!isRain); if (isRain) heard(); }; $("rainVol").oninput = e => { keepLocal("rainVol", +e.target.value); rain(true, e.target.value / 100); };
 const incense = () => { isLit = !isLit; keepLocal("incense", isLit); shop.incense(isLit); if (isLit) sound.strike(); };
+const gear = v => { $("settings").hidden = !v; $("gear").ariaExpanded = String(v); }; $("gear").onclick = () => gear($("settings").hidden); addEventListener("pointerdown", e => { if (!$("settings").hidden && !e.target.closest("#settings,#gear")) gear(false); }, true);
 const heard = () => setTimeout(() => playing() || say("Your browser is holding back the sound. Click anywhere in the shop, and check that this tab isn't muted."), 900);
 const showSnd = () => { $("snd").ariaPressed = sound.on; $("snd").textContent = `Shop sounds ${sound.on ? "on" : "off"}`; $("sndVol").hidden = !sound.on; };
 const LAVA = [["Orange", "#ff5a2a"], ["Red", "#ff2038"], ["Pink", "#ff3d9a"], ["Purple", "#9a4bff"], ["Blue", "#2f7bff"], ["Teal", "#1fd8c0"], ["Green", "#5fe04a"], ["Gold", "#ffb020"]];
@@ -227,6 +238,8 @@ $("lavaOwn").oninput = e => lavaIs(e.target.value); $("lavaClose").onclick = lav
 $("snd").onclick = () => { sound.on = !sound.on; keepLocal("sound", sound.on); showSnd(); if (sound.on) { sound.flip(3); heard(); } };
 $("sndVol").value = local("sndVol", 60); shopVolume($("sndVol").value / 100); $("sndVol").oninput = e => { keepLocal("sndVol", +e.target.value); shopVolume(e.target.value / 100); }; $("sndVol").onchange = () => sound.flip(); showSnd();
 const rename = async () => { const n = await ask("What's the shop called?", local("shopName", DEFAULT)); if (typeof n === "string") { keepLocal("shopName", n); shop.setName(n); document.title = n; } }, DEFAULT = "Spin Again Records";
+const openDesk = () => { closeDrawer(); $("lava").hidden = true; $("tip").hidden = true; if (!$("desk").hidden && !folding) return $("q").focus(); folding?.cancel(); folding = null; $("desk").hidden = false; shop.menuUp(false); deskMove(false); $("q").focus({ preventScroll: true }); }, closeDesk = () => { if (folding) return; $("shop").focus(); const a = folding = deskMove(true); if (a) a.onfinish = putDesk; else putDesk(); };
+const ringBell = () => { sound.bell(); shop.ring(); if (document.body.dataset.view == "room") return openDesk(); toRoom(); setTimeout(() => document.body.dataset.view == "room" && openDesk(), 1100); }; $("ring").onclick = ringBell; $("deskClose").onclick = closeDesk; $("desk").onkeydown = e => { if (e.key === "Escape") { e.stopPropagation(); closeDesk(); } };
 $("desk").onsubmit = tryTo(async e => { e.preventDefault(); const s = $("q").value.trim(); if (!s) return; $("q").blur();
   if (/^(https?:\/\/|www\.)|(youtube\.com|youtu\.be|soundcloud\.com)\//i.test(s)) { const r = await api.link(s); $("q").value = ""; const sc = r.source == "soundcloud" && r.tracks[0].scUrl;
     if (/\/users\//.test(sc)) return clerk(r.title, () => soundcloudRecords(sc), "That artist has no public tracks.");
@@ -236,10 +249,10 @@ $("desk").onsubmit = tryTo(async e => { e.preventDefault(); const s = $("q").val
 $("binSel").onchange = e => { const b = bins.find(x => x.id === e.target.value); e.target.value = ""; if (b) openBin(b); };
 
 /* ---------- open the shop ---------- */
-const openClerk = () => { const p = pileOf.get("clerk"); if (p?.recs.length) return resume(p); say("Ask at the counter and the clerk will pull records for you."); $("q").focus(); };
-const onTap = u => { const f = { bin: () => u.id == "clerk" ? openClerk() : openBin(bins.find(b => b.id === u.id)), crate: () => openCrate(u.id), player: () => document.body.dataset.view == "room" && toPlayer(), stack: () => openDrawer("stack"), switch: lights, sign: rename, window: () => weather(!isRain), incense, lava, flyer: friend, record: () => u.id === dig.at ? pullOut() : flip(u.id - dig.at), tab: () => flip(u.id - dig.at), held: () => held?.sides && playRec(held), disc: () => {
+const openClerk = () => { const p = pileOf.get("clerk"); if (p?.recs.length) return resume(p); say("Ask for something and the clerk will pull records for you."); openDesk(); };
+const onTap = u => { const f = { bin: () => u.id == "clerk" ? openClerk() : openBin(bins.find(b => b.id === u.id)), crate: () => openCrate(u.id), player: () => document.body.dataset.view == "room" && toPlayer(), stack: () => openDrawer("stack"), switch: lights, sign: rename, window: () => weather(!isRain), incense, lava, flyer: friend, bell: ringBell, record: () => u.id === dig.at ? pullOut() : flip(u.id - dig.at), tab: () => flip(u.id - dig.at), held: () => held?.sides && playRec(held), disc: () => {
   if (document.body.dataset.view == "pull") return held?.sides && playRec(held); const t = player.track; if (!t || !(u.frac >= 0 && u.frac <= 1)) return; const s = t.rec.sides[sideOf(t.rec, t)], tot = s.reduce((a, x) => a + (x.seconds || 200), 0); let at = 0; for (const x of s) { at += (x.seconds || 200) / tot; if (u.frac <= at) return jump(x); } } }[u.type]; f?.(); };
-const tipFor = u => ({ bin: () => u.id == "clerk" ? "Clerk's pulls" : bins.find(b => b.id === u.id)?.name, crate: () => store.crates.find(c => c.id === u.id)?.name, player: () => document.body.dataset.view == "room" ? "Turntable" : "", stack: () => "My stack", switch: () => isNight ? "Lights on" : "Night mode", sign: () => "Rename the shop", window: () => isRain ? "Clear skies" : "Make it rain", lava: () => "Change the lamp color", flyer: () => `Dig through ${FRIEND.name}'s records`, incense: () => isLit ? "Put out the incense" : "Light the incense", record: () => u.id !== dig?.at && dig?.recs[u.id] ? line(dig.recs[u.id]) : "", tab: () => "", held: () => "Play it", disc: () => document.body.dataset.view == "pull" ? "Play it" : "Drop the needle here" })[u.type]?.();
+const tipFor = u => ({ bin: () => u.id == "clerk" ? "Clerk's pulls" : bins.find(b => b.id === u.id)?.name, crate: () => store.crates.find(c => c.id === u.id)?.name, player: () => document.body.dataset.view == "room" ? "Turntable" : "", stack: () => "My stack", switch: () => isNight ? "Lights on" : "Night mode", sign: () => "Rename the shop", window: () => isRain ? "Clear skies" : "Make it rain", lava: () => "Change the lamp color", bell: () => "Ring the bell", flyer: () => `Dig through ${FRIEND.name}'s records`, incense: () => isLit ? "Put out the incense" : "Light the incense", record: () => u.id !== dig?.at && dig?.recs[u.id] ? line(dig.recs[u.id]) : "", tab: () => "", held: () => "Play it", disc: () => document.body.dataset.view == "pull" ? "Play it" : "Drop the needle here" })[u.type]?.();
 (async () => {
   try {
     shop = window.shop = await createShop({ canvas, art, shopName: local("shopName", DEFAULT), night: isNight, low: new URLSearchParams(location.search).has("low"), on: { tap: onTap, frame: onFrame, hover: (u, e) => { const t = u && $("loading").style.opacity === "0" && tipFor(u); $("tip").hidden = !t; if (t) { $("tip").textContent = t; $("tip").style.left = Math.min(e.clientX, innerWidth - 200) + "px"; $("tip").style.top = Math.min(e.clientY, innerHeight - 60) + "px"; } } } });

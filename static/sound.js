@@ -1,6 +1,11 @@
 // Little shop noises, made on the spot so there are no audio files to load.
-let ctx, noise, master, shopBus, shopVol = .6; export const sound = { on: true, flip(n = 1) { for (let i = 0, k = Math.min(5, Math.abs(n)); i < k; i++) sleeve(i * .045, n < 0, 1.5 - i * .22); }, slide() { hiss(.4, 2600, .06); }, thump() { tone(70, .16, .3); hiss(.05, 500, .2); }, click() { hiss(.02, 3200, .25); }, strike() { hiss(.35, 3000, .16); hiss(.8, 1500, .03, .2); }, crackle() { for (let i = 0; i < 26; i++) hiss(.006, 1800 + Math.random() * 4000, .03 + Math.random() * .1, Math.random() * 2.6); hiss(2.8, 5200, .012); } };
+let ctx, noise, master, shopBus, shopVol = .6; export const sound = { on: true, flip(n = 1) { for (let i = 0, k = Math.min(5, Math.abs(n)); i < k; i++) sleeve(i * .045, n < 0, 1.5 - i * .22); }, slide() { hiss(.4, 2600, .06); }, thump() { tone(70, .16, .3); hiss(.05, 500, .2); }, click() { hiss(.02, 3200, .25); }, bell() { ding(); }, strike() { hiss(.35, 3000, .16); hiss(.8, 1500, .03, .2); }, crackle() { for (let i = 0; i < 26; i++) hiss(.006, 1800 + Math.random() * 4000, .03 + Math.random() * .1, Math.random() * 2.6); hiss(2.8, 5200, .012); } };
 
+// The counter bell, heard softly: a gentle strike, a few pure notes that fade at their own pace, and no sharp edge.
+function ding() {
+  if (!ready()) return; const t = ctx.currentTime + .03, soft = ctx.createBiquadFilter(); soft.type = "lowpass"; soft.frequency.value = 2600; soft.Q.value = .3; soft.connect(shopBus);
+  for (const [f, v, len] of [[1046, .027, 1.5], [1049, .016, 1.7], [2110, .007, .6], [3150, .002, .3]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v, t + .009); g.gain.exponentialRampToValueAtTime(.0001, t + len); o.connect(g).connect(soft); o.start(t); o.stop(t + len + .02); }
+}
 // One cardboard sleeve falling against the next: a swish of air, then a soft landing. Every one differs a little.
 function sleeve(wait, back, vol) {
   if (!ready()) return; const t = ctx.currentTime + wait, v = () => .85 + Math.random() * .3, out = ctx.createStereoPanner(), slap = t + .055 * v(); const soft = ctx.createBiquadFilter(); soft.type = "lowpass"; soft.frequency.value = 1700; soft.Q.value = .3; out.pan.value = Math.random() * .5 - .25; out.connect(soft).connect(shopBus);

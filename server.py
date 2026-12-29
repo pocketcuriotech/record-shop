@@ -6,7 +6,7 @@ python server.py --lan      also reachable from other devices on your network
 python server.py --demo     invented records, no internet needed
 python server.py --check    test every live connection and report
 """
-import argparse, json, os, random, re, shutil, ssl, sys, threading, time
+import argparse, ipaddress, json, os, random, re, shutil, ssl, sys, threading, time
 import urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -18,6 +18,7 @@ CRATES = DATA / "crates.json"
 MY_BINS = DATA / "bins.json"
 STARTER = json.loads((ROOT / "bins.json").read_text("utf-8"))
 FLOOR_ROOM = 14
+LAN = False                                               # --lan: other devices on your network may connect
 INSTALLED = os.environ.get("RECORD_SHOP_APP") == "1"      # set by boot.py for the Mac and Windows apps
 IMG_HOSTS = ("googleusercontent.com", "ggpht.com", "ytimg.com", "sndcdn.com")
 UA = {"User-Agent": "Mozilla/5.0 CrateDigger/1.0"}
@@ -264,6 +265,8 @@ def get_json(url):
 def from_link(link):
     u = urllib.parse.urlparse(link if "://" in link else "https://" + link)
     host = (u.hostname or "").lower()
+    if u.scheme not in ("http", "https"):
+        raise Problem("Paste a normal web link, starting with https://")
     q = urllib.parse.parse_qs(u.query)
 
     def is_site(site): return host == site or host.endswith("." + site)
@@ -401,6 +404,23 @@ class SafeRedirect(urllib.request.HTTPRedirectHandler):
 IMAGES = urllib.request.build_opener(SafeRedirect, urllib.request.HTTPSHandler(context=TLS))
 
 
+def our_address(host):
+    """Whether a request was really meant for this shop. A hostile website can point its own name at
+    this computer to get past the browser's rules, but the request still carries that website's name."""
+    try:
+        name = (urllib.parse.urlsplit("//" + host).hostname or "").rstrip(".")
+    except ValueError:
+        return False
+    if name in ("localhost", "127.0.0.1", "::1"):
+        return True
+    if not LAN:
+        return False
+    try:
+        return ipaddress.ip_address(name).is_private
+    except ValueError:
+        return name.endswith(".local")
+
+
 class Handler(SimpleHTTPRequestHandler):
     # Windows takes file types from the registry, where .js is often wrong and the shop won't load.
     extensions_map = dict(SimpleHTTPRequestHandler.extensions_map, **{
@@ -433,6 +453,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def guarded(self, fn):
         try:
+            if not our_address(self.headers.get("Host") or ""):
+                return self.reply({"error": "This address isn't the shop's."}, 403)
             fn()
         except (BrokenPipeError, ConnectionResetError):
             pass
@@ -446,6 +468,8 @@ class Handler(SimpleHTTPRequestHandler):
                         "happening, run: bash start.sh --check"}, 502)
 
     def do_GET(self): self.guarded(self.route)
+
+    def do_HEAD(self): self.guarded(super().do_HEAD)
 
     def route(self):
         u = urllib.parse.urlparse(self.path)
@@ -570,12 +594,13 @@ def check():
 
 
 def main(argv=None, started=None):
-    global MUSIC, CRATES, MY_BINS
+    global MUSIC, CRATES, MY_BINS, LAN
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=8733)
     for flag in ("--lan", "--demo", "--check"):
         ap.add_argument(flag, action="store_true")
     args = ap.parse_args(argv)
+    LAN = args.lan
     for stream in (sys.stdout, sys.stderr):        # Windows consoles can't print every artist's name
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")

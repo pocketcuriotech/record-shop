@@ -12,7 +12,8 @@ Installed apps check `version.txt` here and offer new versions inside the shop.
 
 ## Good to know
 
-- Crates and bins are saved in `~/.crate-digger` on your own computer. Nothing is uploaded.
+- Crates and bins are saved in `~/.crate-digger` on your own computer, and there are no accounts or tracking. What you search for and play goes to YouTube and SoundCloud, and installed apps ask GitHub for the latest version number.
+- The shop only answers this computer, unless you start it with `--lan`. That lets anyone on your network open it and change your crates, so use it only at home.
 - "Change the bins" in the shop adds, edits, reorders or puts away genres. `bins.json` is only the starter set.
 - Lookups use the unofficial [ytmusicapi](https://github.com/sigma67/ytmusicapi) library, so a change at YouTube can break them until it is updated.
 - Keys: up/down flip, left/right jump between artists, Enter pulls a record, P plays it, S adds it to your stack, L changes the lava lamp, Esc goes back.
