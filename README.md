@@ -16,7 +16,11 @@ Installed apps check `version.txt` here and offer new versions inside the shop.
 
 ## Zines
 
-There's a rack by the ladder. Each folder in `static/zines` is one zine, and its pictures (PNG, JPG, GIF or WebP) are the pages, in number order. `static/zines/How to add a zine.txt` has the details. An update replaces this folder in the installed apps, so keep your own copy of anything you add.
+There's a rack by the ladder. Click "Make a zine" there to lay one out with words, pictures, stickers, marker drawing and records from your crates, then put it on the rack. Zines you make are saved in `~/.crate-digger/zines`, and updates leave them alone.
+
+"Share" on any zine makes a `.zine` file for somebody who has the shop (with the latest update), a PDF to read, or a PDF to print and fold. To put one you were sent on your rack, drop the file anywhere in the shop. A `.zine` file is a zip that holds only the finished pages, the title and the maker's name, and the shop checks each piece before keeping it.
+
+The zines that come with the shop are in `static/zines`; `How to add a zine.txt` in there has the details.
 
 ## Good to know
 
@@ -28,4 +32,4 @@ There's a rack by the ladder. Each folder in `static/zines` is one zine, and its
 
 ## Layout
 
-`server.py` looks up music and saves crates. `static/` is the shop itself: `shop.js` is the 3D room, `app.js` the buttons, `tour.js` the first-visit tour, `player.js` the music, `share.js` the picture you can send, `street.js` what goes on outside the window, `cat.js` the shop cat, `sound.js` the shop noises. `boot.py` and `updates.py` run and update the installed apps. `mac/` and `windows/` build them: run `pack.py` in either one. `lib/` and `static/vendor/` are other people's open source work, with their licences.
+`server.py` looks up music and saves crates. `static/` is the shop itself: `shop.js` is the 3D room, `app.js` the buttons, `tour.js` the first-visit tour, `player.js` the music, `share.js` the picture you can send, `maker.js` the zine maker, `press.js` the page drawing it uses, `swap.js` zine sharing, `street.js` what goes on outside the window, `cat.js` the shop cat, `sound.js` the shop noises. `boot.py` and `updates.py` run and update the installed apps. `mac/` and `windows/` build them: run `pack.py` in either one. `lib/` and `static/vendor/` are other people's open source work, with their licences.

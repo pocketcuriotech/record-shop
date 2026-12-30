@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Make a zine</title><link rel="icon" type="image/png" href="icon.png"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="maker.css"></head>
+<body>
+<main id="shelf" hidden><header><h1>Make a zine</h1><a id="home" class="s" href="/">Go to the shop</a></header>
+  <div id="starts"><button id="newBlank" class="start"><b>Start from scratch</b><span>Eight empty pages and a stack of layouts to begin with.</span></button><button id="newCrate" class="start g"><b>Make one from a crate</b><span>Pick a crate and its records get a page each. You write the rest.</span></button><button id="newSent" class="start p"><b>Add one you were sent</b><span>Drop a .zine file here and it goes on your rack.</span></button></div>
+  <h2 id="mineHead">Your zines</h2><div id="mine"></div><h2 id="sentHead" hidden>From other people</h2><div id="sent"></div></main>
+
+<main id="bench" hidden>
+  <nav id="side" aria-label="Pages"><div id="strip"></div><div class="row" id="sideBtns"><button id="addSpread" class="s">Add two pages</button><button id="dropSpread" class="s">Take these out</button></div></nav>
+  <section id="mid"><div id="tools" class="row" role="toolbar" aria-label="Add to the page"><button class="b" data-add="words">Words</button><button class="b" data-mode="pictures">Picture</button><button class="b" data-mode="records">Record</button><button class="b" data-mode="stickers">Sticker</button><button class="b" data-mode="draw">Draw</button><i></i><button id="undo" class="b w">Undo</button><button id="redo" class="b w">Redo</button><button id="closer" class="b w" aria-pressed="false">Closer</button></div>
+    <div id="mat"><div id="spread"><canvas class="sheet" width="1100" height="1700"></canvas><canvas class="sheet" width="1100" height="1700"></canvas><div id="over" tabindex="0" aria-label="The pages. Click something to pick it up, double-click words to change them."><i id="gx"></i><i id="gy"></i><canvas id="live" hidden></canvas><div id="box" hidden></div></div></div></div>
+    <div id="nav" class="row"><button id="prev" class="b w">Back a page</button><span id="where" aria-live="polite"></span><button id="next" class="b w">Next page</button></div></section>
+  <aside id="tray"><div id="top"><input id="title" maxlength="80" aria-label="Zine title" placeholder="Give it a name"><div class="row"><button id="all" class="s">All my zines</button><span id="saved" class="small" role="status"></span></div></div><div id="panel"></div><div id="go"><button id="rackIt" class="b g">Put it on the rack</button></div></aside>
+</main>
+
+<dialog id="copy" aria-labelledby="copyHead"><form method="dialog"><h2 id="copyHead">Put it on the rack</h2><label>Title<input id="copyTitle" maxlength="80"></label><label>Made by<input id="copyBy" maxlength="80" placeholder="Your name, or a made-up one"></label><p id="copyNote" class="small"></p><div class="row"><button type="button" id="copyGo" class="b g">Run the copier</button><button id="copyNo" class="b w">Not yet</button></div></form></dialog>
+<dialog id="pickCrate" aria-labelledby="crateHead"><form method="dialog"><h2 id="crateHead">Which crate?</h2><div id="crateList"></div><div class="row"><button class="b w">Cancel</button></div></form></dialog>
+<div id="drop" hidden><p>Drop it on the page</p></div>
+<div id="toast" role="status"></div>
+<script type="module" src="maker.js"></script>
+</body></html>

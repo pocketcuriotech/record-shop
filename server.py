@@ -6,7 +6,8 @@ python server.py --lan      also reachable from other devices on your network
 python server.py --demo     invented records, no internet needed
 python server.py --check    test every live connection and report
 """
-import argparse, ipaddress, json, os, random, re, shutil, ssl, sys, threading, time
+import argparse, base64, binascii, hashlib, io, ipaddress, json, os, random, re, shutil, ssl, struct, subprocess, sys, threading, time
+import zipfile, zlib
 import unicodedata
 import urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -17,6 +18,7 @@ ROOT = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("CRATE_DIGGER_DATA") or Path.home() / ".crate-digger")   # outside the app, so updates keep it
 CRATES = DATA / "crates.json"
 MY_BINS = DATA / "bins.json"
+MY_ZINES = DATA / "zines"                                 # the ones you make; the shop's own are in static/zines
 STARTER = json.loads((ROOT / "bins.json").read_text("utf-8"))
 FLOOR_ROOM = 14
 # Artists who share their name with someone more famous: bins.json says which one is meant.
@@ -529,26 +531,439 @@ def our_address(host):
         return name.endswith(".local")
 
 
+PICTURES = (".png", ".jpg", ".jpeg", ".gif", ".webp")
+
+
+def in_order(name):
+    return [(0, int(x), "") if x.isdigit() else (1, 0, x.lower()) for x in re.split(r"(\d+)", name)]
+
+
+def zine_folders(home):
+    try:
+        return sorted((d for d in home.iterdir() if d.is_dir() and not d.name.startswith(".")), key=lambda d: in_order(d.name), reverse=True)
+    except OSError:
+        return []
+
+
+def pages_in(folder):
+    return sorted((f for f in folder.iterdir() if f.suffix.lower() in PICTURES and not f.name.startswith(".") and f.is_file()), key=lambda f: in_order(f.name))
+
+
+def about_zine(folder):
+    try:
+        about = json.loads((folder / "zine.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        about = {}
+    return about if isinstance(about, dict) else {}
+
+
 def zines():
-    """The rack. Every folder in static/zines is one zine: its pictures are the pages, in number order. An optional
-    zine.json gives it a title and says who made it. The highest folder name goes at the top of the rack."""
-    out, count = [], lambda s: [int(x) if x.isdigit() else x.lower() for x in re.split(r"(\d+)", s)]
-    home = ROOT / "static" / "zines"
-    for d in sorted((d for d in home.iterdir() if d.is_dir() and not d.name.startswith(".")) if home.is_dir() else [],
-                    key=lambda d: count(d.name), reverse=True):
-        pages = sorted((f.name for f in d.iterdir() if f.suffix.lower() in (".png", ".jpg", ".jpeg", ".gif", ".webp")
-                        and not f.name.startswith(".")), key=count)
-        if not pages:
+    """The rack: the zines you made, then the shop's own from static/zines. Each folder is one zine: its pictures are the
+    pages, in number order. An optional zine.json gives it a title and says who made it. The highest folder name comes first."""
+    out = []
+    for home, url, mark in ((MY_ZINES, "/my-zines", "mine/"), (ROOT / "static" / "zines", "zines", "")):
+        for d in zine_folders(home):
+            pages = pages_in(d)
+            if not pages:
+                continue
+            about = about_zine(d)
+            if about.get("off"):
+                continue
+            title = str(about.get("title") or re.sub(r"^\d+[-_ ]*", "", d.name).replace("-", " ").replace("_", " ").strip() or d.name)
+            out.append({"id": mark + d.name, "title": title[:80], "by": str(about.get("by") or "")[:80],
+                        "pages": ["%s/%s/%s?v=%d" % (url, urllib.parse.quote(d.name), urllib.parse.quote(f.name), f.stat().st_mtime_ns // 10**6)
+                                  for f in pages[:120]]})
+    return out
+
+
+# ---------- the zine maker ----------
+# Each zine is a folder in ~/.crate-digger/zines: draft.json is the layout, parts/ holds its pictures, and
+# 1.jpg, 2.jpg... with zine.json are the finished pages, there only while it's on the rack.
+def zine_dir(zid):
+    d = MY_ZINES / str(zid)
+    if not re.fullmatch(r"[\w-]{1,60}", str(zid)) or not (d / "draft.json").is_file():
+        raise Problem("That zine isn't here any more.")
+    return d
+
+
+def read_draft(d):
+    try:
+        draft = json.loads((d / "draft.json").read_text("utf-8"))
+        if isinstance(draft, dict) and isinstance(draft.get("pages"), list):
+            return draft
+    except (OSError, ValueError):
+        pass
+    raise Problem("That zine's file is damaged. The save before it is draft.backup.json, in the same folder.")
+
+
+def my_zines():
+    out = []
+    for d in zine_folders(MY_ZINES):
+        if not (d / "draft.json").is_file():
+            pages, about = pages_in(d), about_zine(d)
+            if pages:                               # one somebody sent, or a folder of pictures put here by hand
+                out.append({"id": d.name, "title": str(about.get("title") or d.name)[:80], "by": str(about.get("by") or "")[:80], "count": len(pages),
+                            "got": True, "racked": not about.get("off"), "face": "/my-zines/%s/%s" % (urllib.parse.quote(d.name), urllib.parse.quote(pages[0].name))})
             continue
         try:
-            about = json.loads((d / "zine.json").read_text("utf-8"))
-        except (OSError, ValueError):
-            about = {}
-        about = about if isinstance(about, dict) else {}
-        title = str(about.get("title") or re.sub(r"^\d+[-_ ]*", "", d.name).replace("-", " ").replace("_", " ").strip() or d.name)
-        out.append({"id": d.name, "title": title[:80], "by": str(about.get("by") or "")[:80],
-                    "pages": ["zines/%s/%s" % (urllib.parse.quote(d.name), urllib.parse.quote(f)) for f in pages[:120]]})
+            z = read_draft(d)
+        except Problem:
+            continue
+        printed = about_zine(d).get("rev") if pages_in(d) else None
+        out.append({"id": d.name, "title": z.get("title", ""), "by": z.get("by", ""), "count": len(z["pages"]), "cover": z["pages"][0],
+                    "racked": printed is not None, "stale": printed is not None and printed != z.get("rev")})
     return out
+
+
+def clean_draft(body):
+    pages = body.get("pages")
+    if not isinstance(pages, list) or not 1 <= len(pages) <= 60 or not all(isinstance(p, dict) and isinstance(p.get("els"), list) for p in pages):
+        raise Problem("That didn't look like a zine, so nothing was saved.")
+    return {"title": str(body.get("title") or "")[:80], "by": str(body.get("by") or "")[:80], "pages": pages}
+
+
+def write_draft(d, draft):
+    tmp = d / "draft.tmp"
+    tmp.write_text(json.dumps(draft, ensure_ascii=False), "utf-8")
+    if (d / "draft.json").exists():
+        os.replace(d / "draft.json", d / "draft.backup.json")
+    os.replace(tmp, d / "draft.json")
+
+
+def new_folder(title):
+    MY_ZINES.mkdir(parents=True, exist_ok=True)
+    top = max([int(m.group()) for m in (re.match(r"\d{1,6}", p.name) for p in MY_ZINES.iterdir()) if m] or [0])
+    word = re.sub(r"[^a-z0-9]+", "-", unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode().lower()).strip("-")[:30].strip("-")
+    d = MY_ZINES / ("%03d-%s" % (top + 1, word or "zine"))
+    d.mkdir()
+    return d
+
+
+def picture_bytes(data):
+    try:
+        raw = base64.b64decode(str(data), validate=True)
+    except (binascii.Error, ValueError):
+        raw = b""
+    kind = ".jpg" if raw[:3] == b"\xff\xd8\xff" else ".png" if raw[:8] == b"\x89PNG\r\n\x1a\n" else ""
+    if not kind:
+        raise Problem("That picture couldn't be read. Try a JPG or PNG.")
+    return raw, kind
+
+
+def zine_change(what, body):
+    try:
+        with SAVE:
+            return zine_step(what, body)
+    except OSError as e:
+        print("Zine: %s: %s" % (type(e).__name__, e), file=sys.stderr)
+        raise Problem("Couldn't save to the zine folder. Check that your disk isn't full.")
+
+
+def zine_step(what, body):
+    if what == "add":
+        return take_in(body.get("data"))
+    if what in ("off", "on", "bin") and not (MY_ZINES / str(body.get("id")) / "draft.json").exists():       # somebody else's
+        d = next((d for d in zine_folders(MY_ZINES) if d.name == body.get("id")), None)
+        if not d:
+            raise Problem("That zine isn't here any more.")
+        if what != "bin":
+            write_json_at(d / "zine.json", dict(about_zine(d), off=what == "off"))
+            return {}
+        return throw_away(d)
+    if what == "new":
+        draft = dict(clean_draft(body), rev=1)
+        d = new_folder(draft["title"])
+        write_draft(d, draft)
+        return {"id": d.name, "rev": 1}
+    d = zine_dir(body.get("id"))
+    if what == "save":
+        now = read_draft(d).get("rev", 0)
+        if body.get("rev") != now:
+            raise Problem("This zine was changed in another window. Go to All my zines and open it again to see the newest version.")
+        write_draft(d, dict(clean_draft(body), rev=now + 1))
+        return {"rev": now + 1}
+    if what == "part":
+        raw, kind = picture_bytes(body.get("data"))
+        name = hashlib.sha256(raw).hexdigest()[:20] + kind
+        (d / "parts").mkdir(exist_ok=True)
+        (d / "parts" / name).write_bytes(raw)
+        return {"src": "parts/" + name}
+    if what == "page":                              # finished pages pile up in the copier tray until they're all done
+        raw, kind = picture_bytes(body.get("data"))
+        n = body.get("n")
+        if kind != ".jpg" or not isinstance(n, int) or not 1 <= n <= 60:
+            raise Problem("That page didn't come out right.")
+        tray = d / ".tray"
+        if n == 1:
+            shutil.rmtree(tray, ignore_errors=True)
+        tray.mkdir(exist_ok=True)
+        (tray / ("%d.jpg" % n)).write_bytes(raw)
+        return {}
+    if what == "rack":
+        draft, tray = read_draft(d), d / ".tray"
+        n = len(draft["pages"])
+        if not all((tray / ("%d.jpg" % i)).is_file() for i in range(1, n + 1)):
+            raise Problem("Some pages didn't make it out of the copier. Try again.")
+        for f in pages_in(d):
+            f.unlink()
+        for i in range(1, n + 1):
+            os.replace(tray / ("%d.jpg" % i), d / ("%d.jpg" % i))
+        shutil.rmtree(tray, ignore_errors=True)
+        write_json_at(d / "zine.json", {"title": draft["title"], "by": draft["by"], "rev": draft.get("rev")})
+        return {"id": "mine/" + d.name}
+    if what == "unrack":
+        for f in pages_in(d):
+            f.unlink()
+        return {}
+    if what == "copy":
+        draft = read_draft(d)
+        draft.update(title=(draft["title"][:72] + ", again").strip(", "), rev=1)
+        to = new_folder(draft["title"])
+        if (d / "parts").is_dir():
+            shutil.copytree(d / "parts", to / "parts")
+        write_draft(to, draft)
+        return {"id": to.name}
+    if what == "bin":                               # never really deleted: it moves next door, and can come back
+        return throw_away(d)
+    raise Problem("No such address.")
+
+
+def throw_away(d):
+    away = DATA / "zines-thrown-away"
+    away.mkdir(exist_ok=True)
+    name = "%s-%d" % (d.name, time.time() * 1000)
+    d.rename(away / name)
+    return {"undo": name}
+
+
+def unbin(name):
+    d = next((d for d in zine_folders(DATA / "zines-thrown-away") if d.name == name), None)
+    if not d:
+        raise Problem("That zine couldn't be found.")
+    to = MY_ZINES / re.sub(r"-\d+$", "", d.name)
+    d.rename(to if not to.exists() else MY_ZINES / d.name)
+    return {}
+
+
+def write_json_at(path, obj):
+    path.write_text(json.dumps(obj, ensure_ascii=False, indent=1), "utf-8")
+
+
+def my_picture(path):
+    """A page or a picture from one of your zines, and nothing else that might be in the folder."""
+    bits = [urllib.parse.unquote(b) for b in path.split("/")[2:]]
+    if len(bits) not in (2, 3) or (len(bits) == 3 and bits[1] != "parts") or any(not b or b[0] == "." or re.search(r'[/\\:\0]', b) for b in bits):
+        return None
+    f = MY_ZINES.joinpath(*bits)
+    if f.suffix.lower() not in PICTURES or not f.is_file() or not f.resolve().is_relative_to(MY_ZINES.resolve()):
+        return None
+    return f
+
+
+# ---------- sharing zines ----------
+# A .zine file is a zip holding 1.jpg, 2.jpg... and zine.json with the title and the name. Nothing else goes in or comes out.
+MOST_PAGES, PAGE_BYTES, FILE_BYTES = 120, 12_000_000, 60_000_000
+
+
+def picture_shape(raw):
+    """(kind, width, height) from a JPG or PNG's own header, or None if it isn't one."""
+    if raw[:8] == b"\x89PNG\r\n\x1a\n" and raw[12:16] == b"IHDR" and len(raw) > 33:
+        return (".png",) + struct.unpack(">II", raw[16:24])
+    for mark, start, end in jpg_parts(raw):
+        if 0xC0 <= mark <= 0xCF and mark not in (0xC4, 0xC8, 0xCC) and end - start >= 10:
+            h, w = struct.unpack(">HH", raw[start + 5:start + 9])
+            return ".jpg", w, h
+    return None
+
+
+def jpg_parts(raw):
+    """The labelled blocks at the front of a JPG: (label, start, end)."""
+    i = 2 if raw[:2] == b"\xff\xd8" else len(raw)
+    while i + 4 <= len(raw) and raw[i] == 0xFF and raw[i + 1] != 0xDA:
+        end = i + 2 + struct.unpack(">H", raw[i + 2:i + 4])[0]
+        yield raw[i + 1], i, end
+        i = end
+
+
+def without_notes(raw):
+    """A photo can carry where and when it was taken. That stays home."""
+    if raw[:2] != b"\xff\xd8":
+        return raw
+    out, at = b"\xff\xd8", 2
+    for mark, start, end in jpg_parts(raw):
+        if mark not in (0xE1, 0xED, 0xFE):
+            out += raw[start:end]
+        at = end
+    return out + raw[at:]
+
+
+def find_zine(rid):
+    """A zine on the rack, by the name the rack uses for it: its folder, title, name and pages."""
+    rid = str(rid)
+    home, name = (MY_ZINES, rid[5:]) if rid.startswith("mine/") else (ROOT / "static" / "zines", rid)
+    d = next((d for d in zine_folders(home) if d.name == name), None)
+    files = pages_in(d)[:MOST_PAGES] if d else []
+    if not files:
+        raise Problem("That zine isn't on the rack any more.")
+    about, pages = about_zine(d), []
+    for f in files:
+        raw = without_notes(f.read_bytes())
+        shape = picture_shape(raw)
+        if not shape:
+            raise Problem("Only zines with JPG or PNG pages can be shared.")
+        pages.append((raw,) + shape)
+    title = str(about.get("title") or re.sub(r"^\d+[-_ ]*", "", d.name) or d.name)[:80]
+    return title, str(about.get("by") or "")[:80], pages
+
+
+def zine_file(title, by, pages):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
+        def put(name, data):                        # with one fixed date, so the same zine always makes the same file
+            z.writestr(zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0)), data)
+        put("zine.json", json.dumps({"zine": 1, "title": title, "by": by, "pages": len(pages)}, ensure_ascii=False))
+        for n, (raw, kind, _, _) in enumerate(pages, 1):
+            put("%d%s" % (n, kind), raw)
+    return out.getvalue()
+
+
+def take_in(data):
+    """Puts a zine file somebody sent on the rack. It came from outside, so every piece is checked first."""
+    sorry = Problem("That isn't a zine file, or it was damaged on the way.")
+    try:
+        raw = base64.b64decode(str(data), validate=True)
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            infos = {i.filename: i for i in z.infolist()}
+
+            def read(name, limit):
+                with z.open(infos[name]) as f:
+                    got = f.read(limit + 1)
+                if len(got) > limit:
+                    raise sorry
+                return got
+            about = json.loads(read("zine.json", 20_000).decode("utf-8"))
+            if not isinstance(about, dict) or len(infos) > MOST_PAGES + 1:
+                raise sorry
+            pages, total = [], 0
+            for n in range(1, MOST_PAGES + 1):
+                name = next((x for x in ("%d.jpg" % n, "%d.png" % n) if x in infos), None)
+                if not name:
+                    break
+                page = read(name, PAGE_BYTES)
+                shape, total = picture_shape(page), total + len(page)
+                if not shape or shape[0] != name[-4:] or not all(1 <= side <= 6000 for side in shape[1:]) or total > FILE_BYTES:
+                    raise sorry
+                pages.append((name, page))
+            if not pages or len(pages) != len(infos) - 1:
+                raise sorry
+    except (binascii.Error, ValueError, KeyError, zipfile.BadZipFile, zlib.error, struct.error, NotImplementedError, RuntimeError, EOFError):
+        raise sorry
+    mark = hashlib.sha256(b"".join(p for _, p in pages)).hexdigest()
+
+    def line(key):
+        return re.sub(r"[\x00-\x1f\x7f]+", " ", str(about.get(key) or "")).strip()[:80]
+    for d in zine_folders(MY_ZINES):
+        have = about_zine(d)
+        if have.get("mark") == mark:                # already here: just make sure it's out on the rack
+            write_json_at(d / "zine.json", dict(have, off=False))
+            return {"id": "mine/" + d.name, "again": True}
+    d = new_folder(line("title"))
+    for name, page in pages:
+        (d / name).write_bytes(page)
+    write_json_at(d / "zine.json", {"title": line("title") or "No name", "by": line("by"), "mark": mark})
+    return {"id": "mine/" + d.name}
+
+
+def pdf(title, pages, fold):
+    """The zine as a PDF: one page at a time to read, or two to a side of letter paper, in the order that comes out right when folded."""
+    objs = [b"", b"", b""]                          # 1 catalog, 2 page list, 3 title
+
+    def add(head, body=None):
+        objs.append(head if body is None else head[:-2] + b" /Length %d >>\nstream\n" % len(body) + body + b"\nendstream")
+        return len(objs)
+
+    def image(raw, kind, w, h):
+        base = b"<< /Type /XObject /Subtype /Image /Width %d /Height %d " % (w, h)
+        if kind == ".jpg":
+            sof = next(raw[s:e] for m, s, e in jpg_parts(raw) if 0xC0 <= m <= 0xCF and m not in (0xC4, 0xC8, 0xCC))
+            color = {1: b"/DeviceGray", 3: b"/DeviceRGB"}.get(sof[9])
+            if not color:
+                raise Problem("One of the pages is saved in print colors, which a PDF made here can't show. Save it as an ordinary JPG.")
+            return add(base + b"/ColorSpace " + color + b" /BitsPerComponent 8 /Filter /DCTDecode >>", raw)
+        depth, color, _, _, laced = raw[24:29]
+        plte, data, i = b"", b"", 8
+        while i + 8 <= len(raw):
+            size, what = struct.unpack(">I", raw[i:i + 4])[0], raw[i + 4:i + 8]
+            if what == b"PLTE":
+                plte = raw[i + 8:i + 8 + size]
+            elif what == b"IDAT":
+                data += raw[i + 8:i + 8 + size]
+            i += size + 12
+        if laced or color not in (0, 2, 3):
+            raise Problem("One of the PNG pages can't go in a PDF. Save it as a JPG.")
+        space = b"/DeviceGray" if color == 0 else b"/DeviceRGB" if color == 2 else b"[/Indexed /DeviceRGB %d <%s>]" % (len(plte) // 3 - 1, plte.hex().encode())
+        return add(base + b"/ColorSpace " + space + b" /BitsPerComponent %d /Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors %d /BitsPerComponent %d /Columns %d >> >>"
+                   % (depth, 3 if color == 2 else 1, depth, w), data)
+    art = [(image(*p), p[2], p[3]) for p in pages]
+    if fold:
+        while len(art) % 4:                         # a folded sheet has four sides; spare ones go inside the back cover
+            art.insert(max(1, len(art) - 1), None)
+        n = len(art)
+        sides = [s for i in range(n // 4) for s in ([art[n - 1 - 2 * i], art[2 * i]], [art[2 * i + 1], art[n - 2 - 2 * i]])]
+        sheets = [(792, 612, [(a, k * 396, 396, 612) for k, a in enumerate(s) if a]) for s in sides]
+    else:
+        sheets = [(612 * w / h, 612, [((i, w, h), 0, 612 * w / h, 612)]) for i, w, h in art]
+    kids = []
+    for W, H, spots in sheets:
+        draw = b""
+        for (i, w, h), x, bw, bh in spots:
+            k = min(bw / w, bh / h)
+            draw += b"q %.3f 0 0 %.3f %.3f %.3f cm /P%d Do Q\n" % (w * k, h * k, x + (bw - w * k) / 2, (bh - h * k) / 2, i)
+        paint = add(b"<<  >>", draw)
+        kids.append(add(b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.3f %.3f] /Resources << /XObject << %s >> >> /Contents %d 0 R >>"
+                        % (W, H, b" ".join(b"/P%d %d 0 R" % (s[0][0], s[0][0]) for s in spots), paint)))
+    objs[0] = b"<< /Type /Catalog /Pages 2 0 R%s >>" % (b" /ViewerPreferences << /Duplex /DuplexFlipShortEdge >>" if fold else b"")
+    objs[1] = b"<< /Type /Pages /Count %d /Kids [%s] >>" % (len(kids), b" ".join(b"%d 0 R" % k for k in kids))
+    objs[2] = b"<< /Title <FEFF%s> >>" % title.encode("utf-16-be").hex().encode()
+    out, where = bytearray(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n"), []
+    for n, o in enumerate(objs, 1):
+        where.append(len(out))
+        out += b"%d 0 obj\n" % n + o + b"\nendobj\n"
+    start = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1) + b"".join(b"%010d 00000 n \n" % w for w in where)
+    return bytes(out + b"trailer\n<< /Size %d /Root 1 0 R /Info 3 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, start))
+
+
+def shared(rid, kind):
+    """(file name, type, contents) for one way of sharing a zine."""
+    title, by, pages = find_zine(rid)
+    name = re.sub(r"\s+", " ", re.sub(r"[^\w .-]", " ", title)).strip(" .")[:60].strip(" .") or "zine"
+    if re.fullmatch(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?", name):       # names Windows keeps for itself
+        name = "zine " + name
+    if kind == "file":
+        return name + ".zine", "application/octet-stream", zine_file(title, by, pages)
+    if kind in ("pdf", "print"):
+        return name + (" to print" if kind == "print" else "") + ".pdf", "application/pdf", pdf(title, pages, kind == "print")
+    raise Problem("No such address.")
+
+
+def hand_over(rid, kind):
+    """For the installed apps, whose window can't download: save the file, then show it in Finder or Explorer."""
+    name, _, data = shared(rid, kind)
+    try:
+        home = DATA / "zines-to-share"
+        home.mkdir(parents=True, exist_ok=True)
+        (home / name).write_bytes(data)
+    except OSError:
+        raise Problem("Couldn't save the file. Check that your disk isn't full.")
+    try:
+        if sys.platform == "darwin":
+            subprocess.Popen(["open", "-R", str(home / name)])
+        elif os.name == "nt":
+            subprocess.Popen('explorer /select,"%s"' % (home / name))
+    except OSError:
+        pass
+    return {"name": name, "shown": True}
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -572,13 +987,15 @@ class Handler(SimpleHTTPRequestHandler):
     def reply(self, obj, code=200):
         self.send(json.dumps(obj, ensure_ascii=False).encode(), "application/json; charset=utf-8", code)
 
-    def send(self, body, kind, code=200, cache=None):
+    def send(self, body, kind, code=200, cache=None, name=None):
         self.send_response(code)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("X-Content-Type-Options", "nosniff")
         if cache:
             self.send_header("Cache-Control", cache)
+        if name:
+            self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(name))
         self.end_headers()
         self.wfile.write(body)
 
@@ -631,8 +1048,20 @@ class Handler(SimpleHTTPRequestHandler):
             import updates
             mine = updates.version_of(ROOT)
             self.reply({"version": mine, "available": updates.available() if INSTALLED else ""})
+        elif p == "/api/app":
+            self.reply({"installed": INSTALLED})
         elif p == "/api/zines":
             self.reply(zines())
+        elif p == "/api/zine":
+            self.reply(read_draft(zine_dir(q.get("id", ""))) if q.get("id") else my_zines())
+        elif p == "/api/share":
+            name, kind, data = shared(q.get("id", ""), q.get("kind", ""))
+            self.send(data, kind, name=name)
+        elif p.startswith("/my-zines/"):
+            f = my_picture(p)
+            if not f:
+                return self.reply({"error": "No such page."}, 404)
+            self.send(f.read_bytes(), self.extensions_map[f.suffix.lower()])
         elif p == "/api/crates":
             self.reply(load_crates())
         elif p == "/img":
@@ -672,14 +1101,22 @@ class Handler(SimpleHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if origin and urllib.parse.urlparse(origin).netloc != self.headers.get("Host"):
             return self.reply({"error": "This can only be changed from the app itself."}, 403)
-        if self.path not in ("/api/crates", "/api/bins", "/api/update") or "application/json" not in self.headers.get("Content-Type", ""):
+        zine = re.fullmatch(r"/api/zine/([a-z]+)", self.path)
+        if not zine and self.path not in ("/api/crates", "/api/bins", "/api/update", "/api/share") or "application/json" not in self.headers.get("Content-Type", ""):
             return self.reply({"error": "No such address."}, 404)
         if self.path == "/api/update":
             return self.update()
         size = int(self.headers.get("Content-Length") or 0)
-        if size > 20_000_000:
+        if size > (FILE_BYTES * 4 // 3 + 1_000_000 if self.path == "/api/zine/add" else 20_000_000):
             raise Problem("That's too much to save at once.")
         body = json.loads(self.rfile.read(size))
+        if not isinstance(body, dict):
+            raise Problem("That couldn't be read, so nothing was saved.")
+        if self.path == "/api/share":
+            mine = ipaddress.ip_address(self.client_address[0]).is_loopback       # never put files on this computer for somebody else's
+            return self.reply(hand_over(body.get("id"), body.get("kind")) if mine and INSTALLED else {"download": True})
+        if zine:
+            return self.reply(unbin(body.get("name")) if zine.group(1) == "unbin" else zine_change(zine.group(1), body))
         if self.path == "/api/bins":
             return self.reply(save_bins(body))
         saved, current = save_crates(body)
@@ -727,7 +1164,7 @@ def check():
 
 
 def main(argv=None, started=None):
-    global MUSIC, CRATES, MY_BINS, LAN
+    global MUSIC, CRATES, MY_BINS, MY_ZINES, LAN
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=8733)
     for flag in ("--lan", "--demo", "--check"):
@@ -739,7 +1176,7 @@ def main(argv=None, started=None):
             stream.reconfigure(errors="replace")
     MUSIC = Demo() if args.demo else YouTubeMusic()
     if args.demo:
-        CRATES, MY_BINS = DATA / "demo-crates.json", DATA / "demo-bins.json"
+        CRATES, MY_BINS, MY_ZINES = DATA / "demo-crates.json", DATA / "demo-bins.json", DATA / "demo-zines"
     else:
         bring_crates_along()
     if args.check:
