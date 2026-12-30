@@ -7,6 +7,7 @@ python server.py --demo     invented records, no internet needed
 python server.py --check    test every live connection and report
 """
 import argparse, ipaddress, json, os, random, re, shutil, ssl, sys, threading, time
+import unicodedata
 import urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -18,6 +19,8 @@ CRATES = DATA / "crates.json"
 MY_BINS = DATA / "bins.json"
 STARTER = json.loads((ROOT / "bins.json").read_text("utf-8"))
 FLOOR_ROOM = 14
+# Artists who share their name with someone more famous: bins.json says which one is meant.
+PINS = {a["name"].lower(): a["id"] for b in STARTER["bins"] for a in b["artists"] if a.get("id")}
 LAN = False                                               # --lan: other devices on your network may connect
 INSTALLED = os.environ.get("RECORD_SHOP_APP") == "1"      # set by boot.py for the Mac and Windows apps
 IMG_HOSTS = ("googleusercontent.com", "ggpht.com", "ytimg.com", "sndcdn.com")
@@ -68,6 +71,26 @@ def shape_tracks(raw, artist=""):
             for t in raw or [] if t.get("videoId") and t.get("isAvailable") is not False]
 
 
+# ---------- what doesn't belong ----------
+XMAS = re.compile(r"christmas(?!.{0,12}lawrence)|\bx-?mas\b|yuletide|\bsanta (claus|baby)\b|jingle bell|mistletoe|sleigh ride|winter wonderland|"
+                  r"let it snow|silent night|rudolph the|frosty the snow|little drummer boy|\b(first|joyeux|petit papa|de|the) no[eë]l\b|navidad|navideñ|"
+                  r"weihnacht|\bde natal\b|holiday (album|season|songs|classics|collection|special)|(for|happy) (the )?holidays|クリスマス|크리스마스|聖誕|圣诞", re.I)
+TONGUES = (r"(?:spanish|espa[nñ]ol|castellano|latino|greek|ελληνικ\w*|german|deutsch|french|fran[cç]ais\w*|italian\w*|portugu[eê]se?s?|brazilian portuguese|"
+           r"japanese|korean|chinese|mandarin|cantonese|russian|polish|polski|po polsku|turkish|t[uü]rk[cç]e|dutch|nederlands\w*|swedish|svenska|norwegian|"
+           r"danish|finnish|hungarian|magyar|czech|romanian|hebrew|arabic|hindi|tamil|telugu|tagalog|filipino|indonesian|vietnamese|thai|ukrainian|bahasa \w+)")
+VERSION = r"(?:version|versi[oó]n|vers[aã]o|versione|ver\.?|cover|covers|dub|dubbed|edition|remake|adaptation|adaptaci[oó]n|lyrics|(?:original )?soundtrack)"
+TRANSLATED = re.compile(r"\b%s\s+(?:\w+\s+)?%s\b|\b%s\s+(?:(?:in|en|auf|em|in het)\s+)?%s\b|[\(\[\-–—|]\s*(?:sung\s+)?(?:in|en|auf|em)\s+%s\s*(?:[\)\]]|$)|[\(\[]\s*%s\s*[\)\]]"
+                        % (TONGUES, VERSION, VERSION, TONGUES, TONGUES, TONGUES), re.I)
+COPY = re.compile(r"\b(tribute|karaoke|covers?|made famous|originally performed|in the style of|8-?bit|lullab(y|ies)|nightcore|slowed|sped up|reverb|"
+                  r"(rock|metal|orchestral|orchestra|piano|music box|instrumental|acoustic|epic) (version|cover|remix))\b", re.I)
+
+
+def plain(s):
+    """For comparing names: no accents, capitals, punctuation or leading "the"."""
+    s = unicodedata.normalize("NFKD", s or "").lower().replace("&", "and")
+    return re.sub(r"[^\w]|_", "", re.sub(r"^the\s+", "", "".join(c for c in s if not unicodedata.combining(c))))
+
+
 # ---------- YouTube Music ----------
 class YouTubeMusic:
     def __init__(self):
@@ -105,13 +128,13 @@ class YouTubeMusic:
             return (exact or hits)[0]["browseId"] if hits else None
         return self._cached(("id", name), find)
 
-    def records_by(self, artist_id):
+    def records_by(self, artist_id, xmas=False):
         page = self.artist_page(artist_id)
         who = page.get("name") or ""
         out = []
         for kind in ("albums", "singles"):
             for a in (page.get(kind) or {}).get("results") or []:
-                if str(a.get("browseId", "")).startswith("MPRE"):
+                if str(a.get("browseId", "")).startswith("MPRE") and (xmas or not XMAS.search(a["title"])):
                     out.append({"id": a["browseId"], "source": "youtube", "title": a["title"],
                                 "artist": names(a.get("artists")) or who, "artistId": artist_id,
                                 "year": str(a.get("year") or ""), "cover": cover(a.get("thumbnails")),
@@ -152,17 +175,36 @@ class YouTubeMusic:
         best = sorted(seen.values(), key=lambda s: (-len(s["lists"]), -s["n"]))
         return [{"name": s["name"], "id": s["id"]} for s in best if s["name"].lower() != "various artists"][:20]
 
+    def neighbour(self, artist_id, home):
+        """Someone similar who really belongs in the bin: known to at least two of its artists, or who lists one of them."""
+        near = self.related(artist_id)
+        random.shuffle(near)
+        if len(home) < 5:
+            return near[0] if near else artist_id
+        ids, known = set(home.values()), {}
+        for i in ids - {None, artist_id}:
+            hit = self._cache.get(("artist", i))
+            for r in ((hit[1].get("related") or {}).get("results") or []) if hit else []:
+                known[r.get("browseId")] = known.get(r.get("browseId"), 0) + 1
+        near.sort(key=lambda i: not (i in ids or known.get(i)))         # friends of the bin first
+        for i in near[:3]:
+            if i in ids or known.get(i):
+                return i
+            theirs = (self.artist_page(i).get("related") or {}).get("results") or []
+            if any(r.get("browseId") in ids or plain(r.get("title")) in home for r in theirs):
+                return i
+        return artist_id
+
     def _handful(self, seed):
         """A few records from one artist, sometimes wandering to a neighbour."""
-        name, artist_id, wander = seed
+        name, artist_id, wander, home, xmas = seed
         try:
             artist_id = artist_id or self.artist_id(name)
             if not artist_id:
                 return [], None
             if wander:
-                near = self.related(artist_id)
-                artist_id = random.choice(near) if near else artist_id
-            recs = self.records_by(artist_id)
+                artist_id = self.neighbour(artist_id, home)
+            recs = self.records_by(artist_id, xmas)
             return random.sample(recs, min(len(recs), 4)), None
         except Exception as e:      # one bad artist must not empty the bin
             return [], e
@@ -185,25 +227,91 @@ class YouTubeMusic:
 
     def dig(self, bin_):
         picks = random.sample(bin_["artists"], min(7, len(bin_["artists"])))
-        return self._gather([(a["name"], a.get("id"), random.random() < bin_.get("wander", .5)) for a in picks])
+        home = {plain(a["name"]): self.known_id(a) for a in bin_["artists"]}
+        xmas = bool(XMAS.search(bin_.get("name", "")))              # unless that's what the bin is for
+        return self._gather([(a["name"], self.known_id(a), random.random() < bin_.get("wander", .5), home, xmas) for a in picks])
+
+    def known_id(self, a):
+        hit = self._cache.get(("id", a["name"]))
+        return a.get("id") or PINS.get(a["name"].lower()) or (hit[1] if hit else None)
 
     def similar(self, artist_id):
         near = self.related(artist_id)
         if not near:
             raise Problem("YouTube Music doesn't list any similar artists for this one.")
-        return self._gather([(None, i, False) for i in random.sample(near, min(7, len(near)))])
+        return self._gather([(None, i, False, {}, False) for i in random.sample(near, min(7, len(near)))])
 
     def search(self, q):
-        out = []
-        for a in self.yt.search(q, filter="albums", limit=30):
-            if not str(a.get("browseId", "")).startswith("MPRE"):
-                continue
-            who = [x for x in a.get("artists") or [] if x.get("name")]
-            out.append({"id": a["browseId"], "source": "youtube", "title": a.get("title") or "Untitled",
-                        "artist": names(who), "artistId": next((x["id"] for x in who if x.get("id")), ""),
-                        "year": str(a.get("year") or ""), "cover": cover(a.get("thumbnails")),
-                        "format": "LP" if (a.get("type") or "Album") == "Album" else "45"})
-        return out
+        """Records for a search. Albums alone miss a lot (and favour covers), so the songs people actually play for
+        these words vote on which records and which artist are meant."""
+        def ask(kind, limit):
+            try:
+                return self.yt.search(q, filter=kind, limit=limit), None
+            except Exception as e:
+                return [], e
+        with ThreadPoolExecutor(2) as pool:
+            (albums, bad), (songs, bad2) = pool.map(ask, ("albums", "songs"), (30, 20))
+        if bad and bad2:
+            raise bad
+        found, votes, singers = {}, {}, {}
+
+        def add(rid, title, who, year, thumbs, kind):
+            who = [x for x in who or [] if x.get("name")]
+            found.setdefault(rid, {"id": rid, "source": "youtube", "title": title or "Untitled", "artist": names(who),
+                                   "artistId": next((x["id"] for x in who if x.get("id")), ""), "year": str(year or ""),
+                                   "cover": cover(thumbs), "format": kind})
+        rank = {}
+        for a in albums:
+            rid = str(a.get("browseId", ""))
+            if rid.startswith("MPRE"):
+                rank.setdefault(rid, len(rank))
+                add(rid, a.get("title"), a.get("artists"), a.get("year"), a.get("thumbnails"),
+                    "LP" if (a.get("type") or "Album") == "Album" else "45")
+        for n, t in enumerate(songs[:20]):
+            first = next((x for x in t.get("artists") or [] if x.get("id")), None)
+            if first:
+                singers[first["id"]] = singers.get(first["id"], 0) + 1
+            rid = str((t.get("album") or {}).get("id") or "")
+            if rid.startswith("MPRE"):
+                votes[rid] = votes.get(rid, 0) + (1.5 if n < 10 else .7)
+                name = t["album"].get("name")
+                add(rid, name, t.get("artists"), "", t.get("thumbnails"), "45" if plain(name) == plain(t.get("title")) else "LP")
+        lead = max(singers, key=singers.get, default=None)
+        if lead and singers[lead] < max(4, len(songs[:20]) * .35):
+            lead = None
+        words = [plain(w) for w in q.split()]
+        words = [w for w in words if len(w) > 2 and w not in ("the", "and", "musical", "soundtrack", "album")] or words
+
+        def fits(r):                                # theirs, and about what was asked for
+            return any(w in plain(r["title"]) for w in words) or plain(q) in plain(r["artist"]) or plain(r["artist"]) in plain(q)
+        if lead:                                    # one artist owns these words: bring out the rest of their shelf
+            try:
+                for r in filter(fits, self.records_by(lead, True)):
+                    if r["id"] in found:
+                        found[r["id"]].update(year=found[r["id"]]["year"] or r["year"], format=r["format"])
+                    found.setdefault(r["id"], r)
+            except Exception:
+                pass
+        want, foreign, copies, xmas = plain(q), TRANSLATED.search(q) or re.search(TONGUES, q, re.I), COPY.search(q), XMAS.search(q)
+
+        def score(r):
+            title = re.sub(r"\s*[\(\[].*", "", r["title"])
+            s = min(6, votes.get(r["id"], 0)) + max(0, 3 - rank.get(r["id"], 99) * .3)
+            s += 5 if plain(title) == want or plain(title + r["artist"]) == want or plain(r["artist"] + title) == want else 0
+            s += 4 if lead and r["artistId"] == lead and fits(r) else 0
+            if not copies and (COPY.search(r["title"]) or lead and r["artistId"] != lead and re.search(r"\bfrom\s+[\"'“‘]|" + re.escape(q), r["title"], re.I)):
+                s -= 7
+            return s
+        out = sorted(found.values(), key=score, reverse=True)
+        if not foreign:
+            out = [r for r in out if not TRANSLATED.search(r["title"])] or out
+        if not xmas:
+            # Christmas versions of something go; a Christmas record that was clearly asked for waits at the end.
+            every = [plain(w) for w in q.split()]
+            festive = [r for r in out if XMAS.search(r["title"])]
+            asked = [r for r in festive if all(w in plain(r["title"] + r["artist"]) for w in every) and not re.search(r"christmas (version|edition|mix|remix)", r["title"], re.I)]
+            out = [r for r in out if r not in festive] + asked[:3] or out
+        return out[:40]
 
     def album(self, album_id):
         def load():
@@ -421,10 +529,33 @@ def our_address(host):
         return name.endswith(".local")
 
 
+def zines():
+    """The rack. Every folder in static/zines is one zine: its pictures are the pages, in number order. An optional
+    zine.json gives it a title and says who made it. The highest folder name goes at the top of the rack."""
+    out, count = [], lambda s: [int(x) if x.isdigit() else x.lower() for x in re.split(r"(\d+)", s)]
+    home = ROOT / "static" / "zines"
+    for d in sorted((d for d in home.iterdir() if d.is_dir() and not d.name.startswith(".")) if home.is_dir() else [],
+                    key=lambda d: count(d.name), reverse=True):
+        pages = sorted((f.name for f in d.iterdir() if f.suffix.lower() in (".png", ".jpg", ".jpeg", ".gif", ".webp")
+                        and not f.name.startswith(".")), key=count)
+        if not pages:
+            continue
+        try:
+            about = json.loads((d / "zine.json").read_text("utf-8"))
+        except (OSError, ValueError):
+            about = {}
+        about = about if isinstance(about, dict) else {}
+        title = str(about.get("title") or re.sub(r"^\d+[-_ ]*", "", d.name).replace("-", " ").replace("_", " ").strip() or d.name)
+        out.append({"id": d.name, "title": title[:80], "by": str(about.get("by") or "")[:80],
+                    "pages": ["zines/%s/%s" % (urllib.parse.quote(d.name), urllib.parse.quote(f)) for f in pages[:120]]})
+    return out
+
+
 class Handler(SimpleHTTPRequestHandler):
     # Windows takes file types from the registry, where .js is often wrong and the shop won't load.
     extensions_map = dict(SimpleHTTPRequestHandler.extensions_map, **{
-        ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".png": "image/png", ".woff2": "font/woff2"})
+        ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+        ".gif": "image/gif", ".webp": "image/webp", ".woff2": "font/woff2"})
 
     def __init__(self, *a, **k):
         super().__init__(*a, directory=str(ROOT / "static"), **k)
@@ -500,6 +631,8 @@ class Handler(SimpleHTTPRequestHandler):
             import updates
             mine = updates.version_of(ROOT)
             self.reply({"version": mine, "available": updates.available() if INSTALLED else ""})
+        elif p == "/api/zines":
+            self.reply(zines())
         elif p == "/api/crates":
             self.reply(load_crates())
         elif p == "/img":

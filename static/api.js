@@ -18,6 +18,7 @@ export const api = {
   search: s => call("/api/search?q=" + q(s)),
   similar: id => call("/api/similar?artist=" + q(id)),
   album: id => call("/api/album?id=" + q(id)),
+  zines: () => call("/api/zines"),
   update: () => call("/api/update"),
   install: () => call("/api/update", { method: "PUT", headers: { "Content-Type": "application/json" }, body: "{}" }),
   link: u => call("/api/link?url=" + q(u)),

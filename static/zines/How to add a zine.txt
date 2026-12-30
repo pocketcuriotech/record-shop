@@ -1,0 +1,18 @@
+HOW TO ADD A ZINE
+
+1. Make a new folder in here. Start its name with a number, like
+   01-my-zine. The highest number goes at the top of the rack.
+
+2. Put one picture per page in it: 1.png, 2.png, 3.png and so on.
+   1 is the front cover and the last one is the back cover. PNG, JPG,
+   GIF and WebP all work, and scans are fine. (iPhone HEIC photos
+   won't open. Export them as JPG first.)
+
+3. Make every page the same shape. Any shape works. An even number of
+   pages is best, so the back cover lands on the back.
+
+4. Optional: copy zine.json from 00-runout into your folder and change
+   the title and the name.
+
+Then walk up to the rack in the shop. New zines show up without a restart.
+The rack holds eight, so only the eight highest numbers are shown.

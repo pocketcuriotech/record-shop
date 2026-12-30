@@ -4,7 +4,7 @@ const script = (src, ready) => new Promise((ok, no) => {
   s.onerror = () => { s.remove(); no(new Error("Couldn't load the player. Check your connection or ad blocker.")); };
   document.head.append(s);
 });
-let ytReady, scReady, yt, sc, pendingSkip, failures = 0, turn = 0, scAt = 0, scLen = 0;
+let ytReady, scReady, yt, sc, pendingSkip, failures = 0, turn = 0, scAt = 0, scLen = 0, ytSet = null; const CURVE = 1.5;
 
 const scApi = () => scReady ??= script("https://w.soundcloud.com/player/api.js", ok => ok()).catch(e => { scReady = null; throw e; });
 
@@ -25,7 +25,13 @@ export async function soundcloudRecords(scUrl) {
 }
 
 export const player = {
-  list: [], at: -1, playing: false, onChange() {}, onNotice() {},
+  list: [], at: -1, playing: false, volume: .8, onChange() {}, onNotice() {}, onVolume() {},
+  // One volume for both services, curved because ears hear loudness in ratios. YouTube only takes whole numbers from 0 to
+  // 100, so the curve is just gentle enough that every notch at the quiet end still changes something.
+  setVolume(v) { this.volume = Math.min(1, Math.max(0, v)); if (yt?.isMuted?.() && v > 0) yt.unMute(); this.applyVolume(); },
+  applyVolume() { const n = this.volume ** CURVE * 100; try { if (yt?.setVolume) { ytSet = n ? Math.max(1, Math.round(n)) : 0; yt.setVolume(ytSet); } sc?.setVolume(n); } catch {} },
+  // If someone uses the slider inside YouTube's own player, follow it.
+  followVolume() { if (this.track?.source != "youtube" || !yt?.getVolume || ytSet === null) return; const n = yt.isMuted?.() ? 0 : yt.getVolume(); if (typeof n == "number" && Math.abs(n - ytSet) > 1) { ytSet = n; this.volume = (n / 100) ** (1 / CURVE); sc?.setVolume(n); this.onVolume(); } },
   get track() { return this.list[this.at]; },
   play(list, at = 0) { this.list = list.slice(); failures = 0; return this.go(at); },
   async go(at) {
@@ -71,7 +77,7 @@ export const player = {
       width: 480, height: 360, videoId: t.videoId,
       playerVars: { autoplay: 1, playsinline: 1, rel: 0, origin: location.origin },
       events: {
-        onReady: e => { const now = this.track;
+        onReady: e => { this.applyVolume(); const now = this.track;
           if (now?.source !== "youtube") return e.target.pauseVideo();
           if (now.videoId !== t.videoId) e.target.loadVideoById(now.videoId); else e.target.playVideo(); },
         onStateChange: e => {
@@ -89,7 +95,7 @@ export const player = {
     f.src = "https://w.soundcloud.com/player/?visual=true&auto_play=true&url=" + encodeURIComponent(t.scUrl);
     document.getElementById("sc").replaceChildren(f);
     scAt = scLen = 0; sc = SC.Widget(f); sc.bind(SC.Widget.Events.PLAY_PROGRESS, e => { if (me !== turn) return; scAt = e.currentPosition / 1000; if (e.relativePosition) scLen = scAt / e.relativePosition; }); const E = SC.Widget.Events, mine = fn => () => me === turn && fn();
-    sc.bind(E.PLAY, mine(() => this.set(true))); sc.bind(E.PAUSE, mine(() => this.set(false)));
+    sc.bind(E.READY, mine(() => this.applyVolume())); sc.bind(E.PLAY, mine(() => { this.applyVolume(); this.set(true); })); sc.bind(E.PAUSE, mine(() => this.set(false)));
     sc.bind(E.ERROR, mine(() => this.blocked(me)));
     sc.bind(E.FINISH, mine(() => sc.getSounds(all => sc.getCurrentSoundIndex(i => me === turn && i >= all.length - 1 && this.next()))));
   },
