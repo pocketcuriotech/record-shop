@@ -4,7 +4,7 @@ const script = (src, ready) => new Promise((ok, no) => {
   s.onerror = () => { s.remove(); no(new Error("Couldn't load the player. Check your connection or ad blocker.")); };
   document.head.append(s);
 });
-let ytReady, scReady, yt, sc, pendingSkip, failures = 0, turn = 0, scAt = 0, scLen = 0, ytSet = null; const CURVE = 1.5;
+let ytReady, scReady, yt, sc, pendingSkip, failures = 0, turn = 0, scAt = 0, scLen = 0, ytSet = null, heard = false; const CURVE = 1.5;
 
 const scApi = () => scReady ??= script("https://w.soundcloud.com/player/api.js", ok => ok()).catch(e => { scReady = null; throw e; });
 
@@ -25,7 +25,7 @@ export async function soundcloudRecords(scUrl) {
 }
 
 export const player = {
-  list: [], at: -1, playing: false, volume: .8, onChange() {}, onNotice() {}, onVolume() {},
+  list: [], at: -1, playing: false, volume: .8, onChange() {}, onNotice() {}, onVolume() {}, onEnd() {},
   // One volume for both services, curved because ears hear loudness in ratios. YouTube only takes whole numbers from 0 to
   // 100, so the curve is just gentle enough that every notch at the quiet end still changes something.
   setVolume(v) { this.volume = Math.min(1, Math.max(0, v)); if (yt?.isMuted?.() && v > 0) yt.unMute(); this.applyVolume(); },
@@ -33,10 +33,10 @@ export const player = {
   // If someone uses the slider inside YouTube's own player, follow it.
   followVolume() { if (this.track?.source != "youtube" || !yt?.getVolume || ytSet === null) return; const n = yt.isMuted?.() ? 0 : yt.getVolume(); if (typeof n == "number" && Math.abs(n - ytSet) > 1) { ytSet = n; this.volume = (n / 100) ** (1 / CURVE); sc?.setVolume(n); this.onVolume(); } },
   get track() { return this.list[this.at]; },
-  play(list, at = 0) { this.list = list.slice(); failures = 0; return this.go(at); },
+  play(list, at = 0) { this.list = list.slice(); failures = 0; heard = false; return this.go(at); },
   async go(at) {
     clearTimeout(pendingSkip);
-    if (at < 0 || at >= this.list.length) { this.playing = false; return this.onChange(); }
+    if (at < 0 || at >= this.list.length) { this.playing = false; if (at > 0) this.onEnd(this.track); return this.onChange(); }
     const me = ++turn; this.at = at; this.playing = true; this.onChange();
     const t = this.track, isYt = t.source === "youtube";
     document.getElementById("yt").hidden = !isYt; document.getElementById("sc").hidden = isYt;
@@ -51,17 +51,23 @@ export const player = {
   // Seconds into the current track. SoundCloud reports it through events instead of on request.
   position() { return this.track?.source === "youtube" ? yt?.getCurrentTime?.() || 0 : scAt; },
   length() { return this.track?.seconds || (this.track?.source === "youtube" ? yt?.getDuration?.() : scLen) || 0; },
+  // Seconds until the song ends, or null when there's no telling yet.
+  left() {
+    const t = this.track; if (!t) return null; const isYt = t.source === "youtube", ready = !isYt || !yt?.getVideoData || yt.getVideoData()?.video_id === t.videoId;
+    const all = ready && (isYt ? yt?.getDuration?.() : scLen) || t.seconds; return all ? Math.max(0, all - (ready ? this.position() : 0)) : null;
+  },
   stop() { turn++; clearTimeout(pendingSkip); this.list = []; this.at = -1; this.playing = false; yt?.pauseVideo?.(); sc?.pause(); this.onChange(); },
   toggle() {
     if (!this.track) return;
     if (this.track.source === "youtube") this.playing ? yt?.pauseVideo?.() : yt?.playVideo?.();
     else this.playing ? sc?.pause() : sc?.play();
   },
-  set(p) { if (p) failures = 0; if (this.playing !== p) { this.playing = p; this.onChange(); } },
+  set(p) { if (p) { failures = 0; heard = true; } if (this.playing !== p) { this.playing = p; this.onChange(); } },
   blocked(me) {
     if (me !== turn) return;
     const t = this.track, last = this.at + 1 >= this.list.length;
     if (++failures >= 5 || last) { this.playing = false; this.onChange();
+      if (last && heard && failures < 5) pendingSkip = setTimeout(() => me === turn && this.next(), 1500);       // the rest of the record played, so it still counts as finished
       return this.onNotice(`"${t.title}" can't play here. Use "Open original" to hear it.`); }
     this.onNotice(`"${t.title}" can't play outside YouTube. Skipping to the next one.`);
     pendingSkip = setTimeout(() => me === turn && this.next(), 1500);

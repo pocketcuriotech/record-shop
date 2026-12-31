@@ -17,6 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("CRATE_DIGGER_DATA") or Path.home() / ".crate-digger")   # outside the app, so updates keep it
 CRATES = DATA / "crates.json"
+TAPES = DATA / "tapes.json"
 MY_BINS = DATA / "bins.json"
 MY_ZINES = DATA / "zines"                                 # the ones you make; the shop's own are in static/zines
 STARTER = json.loads((ROOT / "bins.json").read_text("utf-8"))
@@ -499,6 +500,140 @@ def save_crates(body):
         return new, new
 
 
+# ---------- mixtapes ----------
+def load_tapes():
+    return json.loads(TAPES.read_text("utf-8")) if TAPES.exists() else {"version": 0, "tapes": []}
+
+
+def tidy(v, n):
+    return re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f]", " ", v)).strip()[:n].strip() if isinstance(v, str) else ""
+
+
+def clean_song(s, sent=False):
+    """Tapes hold links to songs, so only the parts a song needs are kept, and only from YouTube and SoundCloud."""
+    sorry = Problem("One of those songs didn't look right, so nothing was saved.")
+    if not isinstance(s, dict) or not tidy(s.get("id"), 300) or s.get("source") not in ("youtube", "soundcloud"):
+        raise sorry
+    out = {"id": tidy(s["id"], 300), "source": s["source"], "title": tidy(s.get("title"), 300) or "Untitled",
+           "artist": tidy(s.get("artist"), 300), "album": tidy(s.get("album"), 300)}
+    n = s.get("seconds")
+    out["seconds"] = max(0, min(86400, int(n))) if isinstance(n, (int, float)) and abs(n) < 1e9 else 0
+    for k in ("cover", "link"):
+        v = tidy(s.get(k), 1000)
+        out[k] = v if re.match(r"https?://", v) or k == "cover" and not sent and re.match(r"/(?!/)", v) else ""
+    if s["source"] == "youtube":
+        out["videoId"] = tidy(s.get("videoId"), 40)
+        ok = re.fullmatch(r"[\w-]+", out["videoId"], re.A)
+    else:
+        out["scUrl"] = tidy(s.get("scUrl"), 500)
+        ok = re.match(r"https://(api\.)?soundcloud\.com/", out["scUrl"])
+    if not ok:
+        raise sorry
+    return out
+
+
+def clean_tape(t, sent=False):
+    if not isinstance(t, dict) or not all(isinstance(t.get(k), list) for k in "ab"):
+        raise Problem("That didn't look like a set of tapes, so nothing was saved.")
+    color, note = t.get("color"), t.get("note")
+    note = re.sub(r"[^\S\n]+", " ", re.sub(r"[\x00-\x09\x0b-\x1f\x7f]", " ", note.replace("\r\n", "\n"))) if isinstance(note, str) else ""
+    out = {"name": tidy(t.get("name"), 40) or "Mixtape", "color": color if isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color) else "#ffe04a",
+           "length": 60 if t.get("length") == 60 else 90, "to": tidy(t.get("to"), 40), "by": tidy(t.get("by"), 40),
+           "note": re.sub(r"\n{3,}", "\n\n", note).strip()[:600], "a": [clean_song(s, sent) for s in t["a"][:400]], "b": [clean_song(s, sent) for s in t["b"][:400]]}
+    if t.get("got") and not sent:
+        out["got"] = True                           # one somebody sent you
+    return out
+
+
+def save_tapes(body):
+    tapes, ids = [], set()
+    if not isinstance(body.get("tapes"), list) or len(body["tapes"]) > 1000:
+        raise Problem("That didn't look like a set of tapes, so nothing was saved.")
+    for t in body["tapes"]:
+        tid = tidy(t.get("id"), 60) if isinstance(t, dict) else ""
+        if not tid or tid in ids:
+            raise Problem("That didn't look like a set of tapes, so nothing was saved.")
+        ids.add(tid)
+        tapes.append(dict({"id": tid}, **clean_tape(t)))
+    with SAVE:
+        now = load_tapes()
+        if body.get("version") != now["version"]:
+            return None, now
+        new = {"version": now["version"] + 1, "tapes": tapes}
+        write_json(TAPES, new)
+        return new, new
+
+
+def songs_on(t):
+    return [[s["id"] for s in t[k]] for k in "ab"]
+
+
+def tape_in(data):
+    """Adds a tape file somebody sent. It came from outside, so it's rebuilt from only the parts a tape has."""
+    sorry = Problem("That isn't a tape file, or it was damaged on the way.")
+    if not isinstance(data, str) or len(data) > 2_000_000:
+        raise sorry
+    try:
+        raw = json.loads(data)
+        if not isinstance(raw, dict) or raw.get("kind") != "mixtape":
+            raise sorry
+        t = clean_tape(raw, True)
+    except (ValueError, RecursionError, Problem):
+        raise sorry
+    if not t["a"] and not t["b"]:
+        raise Problem("There's nothing on that tape.")
+    with SAVE:
+        now = load_tapes()
+        have = next((x for x in now["tapes"] if x["name"] == t["name"] and songs_on(x) == songs_on(t) and x.get("note", "") == t["note"]), None)
+        if have:
+            return {"id": have["id"], "again": True}
+        t = dict({"id": "t" + os.urandom(8).hex()}, **t, got=True)
+        write_json(TAPES, {"version": now["version"] + 1, "tapes": now["tapes"] + [t]})
+        return {"id": t["id"]}
+
+
+CARDS = {}                                          # the last few printed inserts, on their way out
+
+
+def card_in(body):
+    raw, kind = picture_bytes(body.get("data"))
+    shape = picture_shape(raw)
+    if kind != ".jpg" or not shape or len(raw) > PAGE_BYTES:
+        raise Problem("That insert couldn't be printed.")
+    CARDS[str(body.get("id"))[:60]] = (raw, shape[1], shape[2])
+    while len(CARDS) > 4:
+        CARDS.pop(next(iter(CARDS)))
+    return {"ok": True}
+
+
+def card_pdf(raw, w, h):
+    """One picture filling a sheet of letter paper."""
+    sheet = (792, 612) if w > h else (612, 792)
+    draw = b"q %d 0 0 %d 0 0 cm /I Do Q" % sheet
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] /Resources << /XObject << /I 4 0 R >> >> /Contents 5 0 R >>" % sheet,
+            b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length %d >>\nstream\n" % (w, h, len(raw)) + raw + b"\nendstream",
+            b"<< /Length %d >>\nstream\n" % len(draw) + draw + b"\nendstream"]
+    out, at = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n", []
+    for n, o in enumerate(objs, 1):
+        at.append(len(out))
+        out += b"%d 0 obj\n" % n + o + b"\nendobj\n"
+    return out + b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % x for x in at) + b"trailer << /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF" % len(out)
+
+
+def shared_tape(tid, kind):
+    t = next((t for t in load_tapes()["tapes"] if t["id"] == tid), None)
+    if not t:
+        raise Problem("That tape isn't here any more.")
+    name = file_name(t["name"], "mixtape")
+    if kind == "card":
+        if tid not in CARDS:
+            raise Problem("Print the insert again from the tape.")
+        return name + " insert.pdf", "application/pdf", card_pdf(*CARDS[tid])
+    out = dict({"kind": "mixtape"}, **clean_tape(t, True))
+    return name + ".tape", "application/octet-stream", json.dumps(out, ensure_ascii=False, indent=1).encode("utf-8")
+
+
 # ---------- web ----------
 def allowed_image(url):
     u = urllib.parse.urlparse(url)
@@ -934,12 +1069,17 @@ def pdf(title, pages, fold):
     return bytes(out + b"trailer\n<< /Size %d /Root 1 0 R /Info 3 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, start))
 
 
+def file_name(title, what):
+    name = re.sub(r"\s+", " ", re.sub(r"[^\w .-]", " ", title)).strip(" .")[:60].strip(" .") or what
+    return what + " " + name if re.fullmatch(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?", name) else name       # names Windows keeps for itself
+
+
 def shared(rid, kind):
-    """(file name, type, contents) for one way of sharing a zine."""
+    """(file name, type, contents) for one way of sharing a zine or a tape."""
+    if kind in ("tape", "card"):
+        return shared_tape(rid, kind)
     title, by, pages = find_zine(rid)
-    name = re.sub(r"\s+", " ", re.sub(r"[^\w .-]", " ", title)).strip(" .")[:60].strip(" .") or "zine"
-    if re.fullmatch(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?", name):       # names Windows keeps for itself
-        name = "zine " + name
+    name = file_name(title, "zine")
     if kind == "file":
         return name + ".zine", "application/octet-stream", zine_file(title, by, pages)
     if kind in ("pdf", "print"):
@@ -951,7 +1091,7 @@ def hand_over(rid, kind):
     """For the installed apps, whose window can't download: save the file, then show it in Finder or Explorer."""
     name, _, data = shared(rid, kind)
     try:
-        home = DATA / "zines-to-share"
+        home = DATA / ("tapes-to-share" if kind in ("tape", "card") else "zines-to-share")
         home.mkdir(parents=True, exist_ok=True)
         (home / name).write_bytes(data)
     except OSError:
@@ -1062,6 +1202,8 @@ class Handler(SimpleHTTPRequestHandler):
             if not f:
                 return self.reply({"error": "No such page."}, 404)
             self.send(f.read_bytes(), self.extensions_map[f.suffix.lower()])
+        elif p == "/api/tapes":
+            self.reply(load_tapes())
         elif p == "/api/crates":
             self.reply(load_crates())
         elif p == "/img":
@@ -1102,7 +1244,7 @@ class Handler(SimpleHTTPRequestHandler):
         if origin and urllib.parse.urlparse(origin).netloc != self.headers.get("Host"):
             return self.reply({"error": "This can only be changed from the app itself."}, 403)
         zine = re.fullmatch(r"/api/zine/([a-z]+)", self.path)
-        if not zine and self.path not in ("/api/crates", "/api/bins", "/api/update", "/api/share") or "application/json" not in self.headers.get("Content-Type", ""):
+        if not zine and self.path not in ("/api/crates", "/api/tapes", "/api/tape/add", "/api/tape/card", "/api/bins", "/api/update", "/api/share") or "application/json" not in self.headers.get("Content-Type", ""):
             return self.reply({"error": "No such address."}, 404)
         if self.path == "/api/update":
             return self.update()
@@ -1117,9 +1259,13 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(hand_over(body.get("id"), body.get("kind")) if mine and INSTALLED else {"download": True})
         if zine:
             return self.reply(unbin(body.get("name")) if zine.group(1) == "unbin" else zine_change(zine.group(1), body))
+        if self.path == "/api/tape/add":
+            return self.reply(tape_in(body.get("data")))
+        if self.path == "/api/tape/card":
+            return self.reply(card_in(body))
         if self.path == "/api/bins":
             return self.reply(save_bins(body))
-        saved, current = save_crates(body)
+        saved, current = (save_tapes if self.path == "/api/tapes" else save_crates)(body)
         self.reply(saved or current, 200 if saved else 409)
 
 
@@ -1164,7 +1310,7 @@ def check():
 
 
 def main(argv=None, started=None):
-    global MUSIC, CRATES, MY_BINS, MY_ZINES, LAN
+    global MUSIC, CRATES, TAPES, MY_BINS, MY_ZINES, LAN
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=8733)
     for flag in ("--lan", "--demo", "--check"):
@@ -1176,7 +1322,7 @@ def main(argv=None, started=None):
             stream.reconfigure(errors="replace")
     MUSIC = Demo() if args.demo else YouTubeMusic()
     if args.demo:
-        CRATES, MY_BINS, MY_ZINES = DATA / "demo-crates.json", DATA / "demo-bins.json", DATA / "demo-zines"
+        CRATES, TAPES, MY_BINS, MY_ZINES = DATA / "demo-crates.json", DATA / "demo-tapes.json", DATA / "demo-bins.json", DATA / "demo-zines"
     else:
         bring_crates_along()
     if args.check:

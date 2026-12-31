@@ -1,5 +1,5 @@
 // Little shop noises, made on the spot so there are no audio files to load.
-let ctx, noise, master, shopBus, shopVol = .6; export const sound = { on: true, flip(n = 1) { for (let i = 0, k = Math.min(5, Math.abs(n)); i < k; i++) sleeve(i * .045, n < 0, 1.5 - i * .22); }, slide() { hiss(.4, 2600, .06); }, thump() { tone(70, .16, .3); hiss(.05, 500, .2); }, page() { hiss(.2, 2100, .05); hiss(.09, 800, .07, .13); }, click() { hiss(.02, 3200, .25); }, bell() { ding(); }, strike() { hiss(.35, 3000, .16); hiss(.8, 1500, .03, .2); }, crackle() { for (let i = 0; i < 26; i++) hiss(.006, 1800 + Math.random() * 4000, .03 + Math.random() * .1, Math.random() * 2.6); hiss(2.8, 5200, .012); } };
+let ctx, noise, master, shopBus, shopVol = .6; export const sound = { on: true, flip(n = 1) { for (let i = 0, k = Math.min(5, Math.abs(n)); i < k; i++) sleeve(i * .045, n < 0, 1.5 - i * .22); }, slide() { hiss(.4, 2600, .06); }, thump() { tone(70, .16, .3); hiss(.05, 500, .2); }, tape() { hiss(.03, 2400, .12); tone(150, .05, .1); hiss(.04, 1300, .16, .09); tone(95, .08, .16, .09); }, page() { hiss(.2, 2100, .05); hiss(.09, 800, .07, .13); }, click() { hiss(.02, 3200, .25); }, bell() { ding(); }, strike() { hiss(.35, 3000, .16); hiss(.8, 1500, .03, .2); }, crackle() { for (let i = 0; i < 26; i++) hiss(.006, 1800 + Math.random() * 4000, .03 + Math.random() * .1, Math.random() * 2.6); hiss(2.8, 5200, .012); } };
 
 // The counter bell, heard softly: a gentle strike, a few pure notes that fade at their own pace, and no sharp edge.
 function ding() {
@@ -54,6 +54,15 @@ export function traffic(kind, secs, dir, wet, near = 1) {
   const s = ctx.createBufferSource(), low = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; s.loop = true; s.playbackRate.setValueAtTime(.84, t); s.playbackRate.linearRampToValueAtTime(.7, t + secs); low.type = "highpass"; low.frequency.value = 110; g.gain.value = tires * (wet ? .62 : .42); s.connect(low).connect(g).connect(wall); s.start(t, Math.random() * 2); s.stop(t + secs);
   if (engine) for (const [m, v] of [[1, .5], [2.01, .34], [3.02, .16]]) { const o = ctx.createOscillator(), e = ctx.createGain(); o.type = "triangle"; o.frequency.setValueAtTime(note * m * 1.06, t); o.frequency.setValueAtTime(note * m * 1.06, t + secs * .4); o.frequency.linearRampToValueAtTime(note * m * .93, t + secs * .62); e.gain.value = engine * v * .5; o.connect(e).connect(wall); o.start(t); o.stop(t + secs); }
   if (kind == "chimes") { const tune = [0, 4, 7, 12, 9, 7, 4, 2, 5, 9, 7, 4, 2, 0]; for (let at = 1.2, i = 0; at < secs - 1.6; at += .34, i++) { const o = ctx.createOscillator(), e = ctx.createGain(), n = tune[i % tune.length], x = t + at; o.frequency.value = 523 * 2 ** (n / 12); e.gain.setValueAtTime(.0001, x); e.gain.linearRampToValueAtTime(.13, x + .012); e.gain.exponentialRampToValueAtTime(.0001, x + .55); o.connect(e).connect(out); o.start(x); o.stop(x + .6); } }
+}
+// The blank stretch at the start of a tape: hiss that comes up as it starts to roll, then sinks under the first song.
+let lead = null;
+export function leader(on) {
+  if (lead) { const { g, s } = lead, t = ctx.currentTime; lead = null; g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, .05); s.stop(t + .4); }
+  if (!on || !ready()) return; const t = ctx.currentTime + .16, s = ctx.createBufferSource(), low = ctx.createBiquadFilter(), high = ctx.createBiquadFilter(), g = ctx.createGain(), me = lead = { g, s };
+  s.buffer = noise; s.loop = true; s.playbackRate.setValueAtTime(.55, t); s.playbackRate.linearRampToValueAtTime(1, t + .35); high.type = "highpass"; high.frequency.value = 1100; high.Q.value = .4; low.type = "lowpass"; low.frequency.value = 7600; low.Q.value = .4;      // it winds up to speed
+  g.gain.setValueAtTime(0, ctx.currentTime); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.045, t + .2); g.gain.setValueAtTime(.045, t + 1.1); g.gain.linearRampToValueAtTime(0, t + 1.7);
+  s.connect(high).connect(low).connect(g).connect(shopBus); s.start(t, Math.random() * 2); s.stop(t + 1.8); s.onended = () => { if (lead === me) lead = null; };
 }
 // Reverb's collar, somewhere in the shop: a few tiny soft notes.
 export function jingle() {

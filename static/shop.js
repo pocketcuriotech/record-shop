@@ -295,7 +295,7 @@ function bin(id, name, x, z, c, lift = 0) {
   box(1.3, .34, .07, ply, 0, y + .2, 1.12, g); box(1.3, .95, .07, ply, 0, y + .45, -1.12, g);
   plane(lift ? 1.24 : 1.12, lift ? .44 : .36, tag(name, c), 0, y + (lift ? .1 : .12), 1.165, 0, rr(-.03, .03), g);
   slap(g, nBin < 7 ? 5 : 3);
-  const slot = { id, x, y: y + .05 + lift, z, dz: 0, items: [] }; slots.set(id, hit(g, "bin", id) && slot);
+  const slot = { id, x, y: y + .05 + lift, z, dz: 0, items: [], rim: [1.085, 1.82 + lift], base: .02, stand: 13 }; slots.set(id, hit(g, "bin", id) && slot);
   const hb = new T.Mesh(new T.BoxGeometry(1.3, 2.7, 2.4), new T.MeshBasicMaterial({ visible: false })); hb.position.y = 1.35; g.add(hb); hit(hb, "bin", id);
   nBin++; for (let i = 0; i < 17; i++) { const k = i ? Math.floor(R() * 12) : nBin * 5 % 12; dummy.position.set(x + rr(-.03, .03), y + .05 + lift + rr(0, .02), z + .72 - i * .098); dummy.rotation.set(-.2 + rr(-.03, .03), 0, 0); dummy.updateMatrix(); slot.items.push([k, fill[k].push(dummy.matrix.clone()) - 1]); }
 }
@@ -331,7 +331,7 @@ function setCrates(all) {
     const key = c.name; if (!crateLabel.has(key)) crateLabel.set(key, tag(key, "#f6efdc")); plane(1.0, .32, crateLabel.get(key), 0, .44, .935, 0, rr(-.03, .03), g);
     const meshes = c.records.slice(0, 9).map((r, i) => { const s = sleeve(r, g); s.position.set(rr(-.03, .03), y, .42 - i * .12); s.rotation.x = -.16; return s; });
     const hb = new T.Mesh(new T.BoxGeometry(1.4, 1.5, 1.9), new T.MeshBasicMaterial({ visible: false })); hb.position.y = .75; g.add(hb); hit(g, "crate", c.id);
-    const slot = { id: "crate:" + c.id, x: g.position.x, y, z: g.position.z, dz: -.22, meshes }; slots.set(slot.id, slot); if (digging?.slot.id === slot.id) { digging.slot = slot; showFill(slot, false); }
+    const slot = { id: "crate:" + c.id, x: g.position.x, y, z: g.position.z, dz: -.22, meshes, rim: [.875, .8], base: .14, stand: 9 }; slots.set(slot.id, slot); if (digging?.slot.id === slot.id) { digging.slot = slot; showFill(slot, false); }
     return g;
   });
   away.slice(0, 6).forEach((c, n) => {          // two tidy piles under the stairs
@@ -400,7 +400,12 @@ const arm = new T.Group(), chrome = M("#e6e6e6", .18, { metalness: 1 }), AL = .9
 add(new T.TubeGeometry(new T.CatmullRomCurve3([new T.Vector3(0, 0, -.2), new T.Vector3(0, 0, 0), new T.Vector3(.035, 0, .45), new T.Vector3(.02, -.015, .75), new T.Vector3(0, -.06, AL)]), 40, .017, 10), chrome, 0, 0, 0, arm); cyl(.05, .05, .2, chrome, 0, -.05, 0, arm); cyl(.065, .065, .13, chrome, 0, 0, -.2, arm).rotation.x = HALF; rbox(.07, .05, .16, .015, M("#17171a", .4), 0, -.07, AL, arm);
 const CD = Math.hypot(.82, .42), PC = -Math.atan2(.82, .42), armAt = rho => PC + Math.acos((AL * AL + CD * CD - rho * rho) / (2 * AL * CD)), REST = .1; arm.rotation.set(-.05, REST, 0);
 const TV = new T.Group(); TV.scale.setScalar(.9); TV.position.set(8.08, 2.14, -1.0); TV.rotation.y = -.3; S.add(TV);
-rbox(1.6, .3, 1.1, .03, M("#1d1d20", .45), 0, .16, 0, TV); plane(.42, .12, new T.MeshBasicMaterial({ map: tex(168, 48, g => { g.fillStyle = "#04140c"; g.fillRect(0, 0, 168, 48); g.fillStyle = "#4dffb0"; g.font = "40px Anton"; g.fillText("12:00", 42, 41); }) }), .42, .18, .552, 0, 0, TV);
+rbox(1.6, .3, 1.1, .03, M("#1d1d20", .45), 0, .16, 0, TV); 
+// the green clock under the TV: time left on the song, or 12:00 because nobody ever set it
+const tvC = canvasOf(224, 64, () => {}), tvT = texOf(tvC); let tvSays; plane(.56, .16, new T.MeshBasicMaterial({ map: tvT }), .42, .18, .552, 0, 0, TV);
+function tvClock(left) { const n = left === null ? 0 : Math.ceil(left), h = Math.floor(n / 3600), two = x => String(x).padStart(2, "0"), says = left === null ? "12:00" : "-" + (h ? h + ":" + two(Math.floor(n / 60) % 60) : Math.floor(n / 60)) + ":" + two(n % 60); if (says === tvSays) return; tvSays = says;
+  const g = tvC.getContext("2d"); g.fillStyle = "#04140c"; g.fillRect(0, 0, 224, 64); g.fillStyle = "#4dffb0"; g.font = "50px Anton"; g.textAlign = "center"; g.fillText(says, 112, 52); tvT.needsUpdate = true; wake(); }
+
 rbox(1.75, 1.42, 1.2, .09, M("#c9bfa6", .55), 0, 1.03, 0, TV); rbox(1.2, 1, .7, .12, M("#c9bfa6", .55), 0, 1.01, -.75, TV);
 const SW = 1.36, SH = 1.02, idle = new T.MeshBasicMaterial({ map: tex(400, 300, (g, w, h) => { ["#c9c9c9", "#c7c12f", "#35bfc0", "#35bf3a", "#bd3abf", "#bd2f2c", "#2f35bd"].forEach((c, i) => { g.fillStyle = c; g.fillRect(i * w / 7, 0, w / 7 + 1, h * .72); }); g.fillStyle = "#111"; g.fillRect(0, h * .72, w, h); g.fillStyle = "#f4f1e6"; g.font = "30px Anton"; g.textAlign = "center"; g.fillText("PUT A RECORD ON", w / 2, h * .9); g.fillStyle = "rgba(0,0,0,.2)"; for (let y = 0; y < h; y += 4) g.fillRect(0, y, w, 1.5); }) });
 const screen = plane(SW, SH, idle, -.12, 1.07, .612, 0, 0, TV), dark = new T.MeshBasicMaterial({ color: "#34406e" }); rbox(SW + .1, SH + .1, .04, .04, M("#141414", .3), -.12, 1.07, .585, TV);
@@ -408,9 +413,9 @@ for (let i = 0; i < 3; i++) cyl(.05, .05, .04, M("#6a5f4a", .4), .72, 1.4 - i * 
 const tvL = new T.PointLight("#ff8fb0", .6, 6); tvL.position.set(0, 1, 1.4); TV.add(tvL);
 // the gold record: the shop's first pressing, framed
 { const g = new T.Group(); g.position.set(8.94, 3.95, .55); g.rotation.set(0, -HALF, -.012, "YXZ"); S.add(g); const wood2 = M("#2a1509", .35), shine = M("#f0b429", .2, { metalness: 1 }); rbox(1.4, 1.72, .1, .03, wood2, 0, 0, 0, g);
-  plane(1.24, 1.56, paper(tex(496, 624, (c, w, h) => { c.fillStyle = "#15120f"; c.fillRect(0, 0, w, h); speck(c, w, h, 4000, .12); c.strokeStyle = "#8a6a1e"; c.lineWidth = 3; c.strokeRect(14, 14, w - 28, h - 28); c.fillStyle = "#d9a52c"; c.fillRect(58, 474, w - 116, 112); c.strokeStyle = "#6d4d0c"; c.lineWidth = 3; c.strokeRect(66, 482, w - 132, 96); c.fillStyle = "#1d1405"; c.textAlign = "center"; c.font = "44px Marker"; c.fillText("Second pressing", w / 2, 526, 340); c.font = "32px Elite"; c.fillText("version 1.1", w / 2, 566); }), .35), 0, 0, .056, 0, 0, g);
+  plane(1.24, 1.56, paper(tex(496, 624, (c, w, h) => { c.fillStyle = "#15120f"; c.fillRect(0, 0, w, h); speck(c, w, h, 4000, .12); c.strokeStyle = "#8a6a1e"; c.lineWidth = 3; c.strokeRect(14, 14, w - 28, h - 28); c.fillStyle = "#d9a52c"; c.fillRect(58, 474, w - 116, 112); c.strokeStyle = "#6d4d0c"; c.lineWidth = 3; c.strokeRect(66, 482, w - 132, 96); c.fillStyle = "#1d1405"; c.textAlign = "center"; c.font = "44px Marker"; c.fillText("Third pressing", w / 2, 526, 340); c.font = "32px Elite"; c.fillText("version 1.2", w / 2, 566); }), .35), 0, 0, .056, 0, 0, g);
   const d = cyl(.52, .52, .02, [shine, shine, shine], 0, .2, .075, g, 72); d.rotation.x = HALF; for (const q of [.47, .42, .37, .32, .27]) add(new T.TorusGeometry(q, .004, 6, 72), M("#a87412", .35, { metalness: 1 }), 0, .2, .087, g);
-  const lab = new T.Mesh(new T.CircleGeometry(.2, 48), paper(tex(256, 256, (c, w) => { c.fillStyle = "#c8321f"; c.fillRect(0, 0, w, w); c.fillStyle = "#f6efdc"; c.textAlign = "center"; c.font = "92px Bowl"; c.fillText("1.1", w / 2, 118); c.font = "27px Elite"; c.fillText("side one", w / 2, 190); c.fillStyle = "#15120f"; c.beginPath(); c.arc(w / 2, w / 2 + 14, 9, 0, 7); c.fill(); }), .35)); lab.position.set(0, .2, .09); g.add(lab); hit(g, "gold"); }
+  const lab = new T.Mesh(new T.CircleGeometry(.2, 48), paper(tex(256, 256, (c, w) => { c.fillStyle = "#c8321f"; c.fillRect(0, 0, w, w); c.fillStyle = "#f6efdc"; c.textAlign = "center"; c.font = "92px Bowl"; c.fillText("1.2", w / 2, 118); c.font = "27px Elite"; c.fillText("side one", w / 2, 190); c.fillStyle = "#15120f"; c.beginPath(); c.arc(w / 2, w / 2 + 14, 9, 0, 7); c.fill(); }), .35)); lab.position.set(0, .2, .09); g.add(lab); hit(g, "gold"); }
 // a little wooden stand that holds the sleeve of whatever is playing
 { const g = new T.Group(); g.position.set(6.6, 2.14, -.3); g.rotation.y = .12; S.add(g); const w = M("#7a4a24", .45); rbox(.92, .06, .34, .02, w, 0, .03, .02, g); rbox(.92, .09, .045, .015, w, 0, .1, .1, g); const back = new T.Group(); back.position.set(0, .05, -.05); back.rotation.x = -.22; g.add(back); for (const x of [-.24, .24]) rbox(.07, .74, .035, .012, w, x, .37, 0, back); rbox(.62, .07, .03, .012, w, 0, .62, 0, back); box(.05, .62, .03, w, 0, .28, -.3, g).rotation.x = .38; hit(g, "player"); }
 // the service bell
@@ -467,8 +472,37 @@ const smokeM = new T.ShaderMaterial({ transparent: true, depthWrite: false, unif
 const smoke = new T.Points(smokeG, smokeM); smoke.position.copy(TIP); smoke.frustumCulled = false; smoke.raycast = () => {}; inc.add(smoke); let burning = true;
  
 { const g = new T.Group(); g.position.set(-7.6, 0, 5.2); g.rotation.y = HALF; S.add(g); const m = M("#fff", .95, { map: tex(256, 256, (c, w, h) => { c.fillStyle = "#5f5a2c"; c.fillRect(0, 0, w, h); c.globalAlpha = .55; for (let i = 0; i < 4; i++) { c.fillStyle = i % 2 ? "#7a2f18" : "#d08a35"; c.fillRect(i * 64, 0, i % 2 ? 26 : 12, h); c.fillRect(0, i * 64, w, i % 2 ? 26 : 12); } }, [2, 1]) }); rbox(3.6, .8, 1.6, .18, m, 0, .55, 0, g); rbox(3.6, 1.5, .5, .2, m, 0, 1.1, -.65, g); for (const s of [-1, 1]) rbox(.45, 1.2, 1.7, .18, m, s * 1.85, .7, 0, g); }
-let pileS = []; const PILE = new T.Vector3(8.42, 2.16, 2.55);
+let pileS = []; const PILE = new T.Vector3(7.46, 2.16, 2.8);
 function setStack(recs) { pileS.forEach(s => S.remove(s)); pileS = recs.slice(0, 14).reverse().map((r, i) => { const s = sleeve(r); s.position.set(PILE.x + (hash(r.id) % 9 - 4) * .014, PILE.y + i * .024, PILE.z + .5); s.rotation.set(-HALF, 0, (hash(r.id) % 11 - 5) * .025); s.scale.setScalar(.8); return hit(s, "stack"); }); wake(true); }
+/* ---------- the tape player, and your tapes in a pile beside it ---------- */
+const walk = new T.Group(), reels = [], tapeIn = new T.Group(), lid = new T.Group(); walk.position.set(8.44, 2.14, 1.98); walk.rotation.y = -.17; walk.scale.setScalar(.82); S.add(walk); let tapeRun = false, caseS = [], inside = null, sideUp = 0, turning = 0; const labelM = [0, 1].map(() => paper(tex(8, 8, () => {}), .35));
+{ const blue = M("#2f5fa8", .35, { metalness: .55 }), trim = M("#c9ced6", .35, { metalness: .8 }), ink = M("#17181c", .6), ivory = M("#e8e4d8", .4), glass = new T.MeshPhysicalMaterial({ color: "#fff", transparent: true, opacity: .1, roughness: .05, depthWrite: false });
+  rbox(.62, .2, .92, .045, blue, 0, .1, 0, walk); rbox(.63, .03, .12, .012, trim, 0, .19, -.4, walk); rbox(.44, .012, .6, .02, M("#121216", .3), 0, .2, .05, walk);
+  tapeIn.position.set(0, .19, .05); walk.add(tapeIn); rbox(.34, .026, .52, .01, M("#26272e", .5), 0, 0, 0, tapeIn);      // the cassette, with a label and reels on both faces
+  for (const f of [1, -1]) { const l = plane(.5, .32, labelM[f > 0 ? 0 : 1], 0, f * .0175, 0, 0, 0, tapeIn); l.rotation.set(-HALF * f, 0, -HALF * f); if (f < 0) l.visible = false; tapeIn.userData[f] = [l];
+    for (const s of [-1, 1]) { const r = new T.Group(); r.position.set(.012 * f, f * .02, s * .1035); tapeIn.add(r); cyl(.034, .034, .012, ivory, 0, 0, 0, r, 24); for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; box(.012, .014, .018, ink, Math.cos(a) * .021, f * .002, Math.sin(a) * .021, r).rotation.y = -a; } if (f < 0) r.visible = false; reels.push(r); tapeIn.userData[f].push(r); } }
+  lid.position.set(-.21, .222, .05); walk.add(lid); plane(.42, .58, glass, .21, 0, 0, 0, 0, lid).rotation.x = -HALF; for (const s of [-1, 1]) { box(.42, .008, .014, trim, .21, 0, s * .29, lid); box(.014, .008, .59, trim, .21 + s * .21, 0, 0, lid); }
+  [0, 1, 2].forEach(i => rbox(.05, .09, .13, .012, ivory, .33, .11, -.3 + i * .16, walk)); rbox(.05, .09, .13, .012, M("#e0301e", .4), .33, .11, .18, walk); cyl(.06, .06, .03, trim, -.31, .1, -.28, walk, 28).rotation.z = HALF; cyl(.028, .028, .05, M("#c9a24a", .3, { metalness: .9 }), -.18, .1, -.47, walk).rotation.x = HALF; hit(walk, "tape"); }
+const labelFor = (t, side) => tex(512, 330, (c, w, h) => { c.fillStyle = "#f6efdc"; c.fillRect(0, 0, w, h); c.fillStyle = t.color; c.fillRect(0, h * .72, w, h * .16); c.fillStyle = "rgba(27,26,24,.25)"; c.fillRect(0, h * .72, w, 4); c.fillRect(0, h * .88, w, 4); c.fillStyle = "#1b1a18"; c.textAlign = "center"; let z = 60; do c.font = `${z -= 2}px Marker`; while (c.measureText(t.name).width > w - 50 && z > 24); c.fillText(t.name, w / 2, 76, w - 40); c.fillStyle = "#17181c"; c.beginPath(); c.roundRect(90, 116, w - 180, 96, 48); c.fill(); c.font = "44px Anton"; c.fillStyle = "#e0301e"; c.fillText(side ? "B" : "A", 46, 180); });
+function showSide(side) { sideUp = side; [side, 1 - side].forEach((s, i) => { const m = labelM[i], old = m.map; m.map = m.emissiveMap = labelFor(inside, s); m.needsUpdate = true; old?.dispose(); }); wake(true); }
+// The end of a side: the lid opens, the tape lifts out, turns over and drops back in.
+async function tapeSide(side, clunk = () => {}) {
+  if (!inside || side === sideUp) return; const me = ++turning, back = tapeIn.userData[-1]; sideUp = side; if (calm || view != "play" && view != "room") { settleTape(); return showSide(side); }
+  clunk(); await tween(.32, k => { lid.rotation.z = k * 1.9; }); if (me !== turning) return; back.forEach(o => o.visible = true);
+  await tween(1.25, k => { const up = Math.sin(Math.PI * Math.min(1, k)) ** .7; tapeIn.position.y = .19 + up * .5; tapeIn.rotation.z = -Math.PI * Math.max(0, Math.min(1, (k - .18) / .64)); }); if (me !== turning) return;
+  settleTape(true); showSide(side); clunk(); await tween(.26, k => { lid.rotation.z = 1.9 * (1 - k); }); if (me === turning) turning = 0;
+}
+function settleTape(open) { tapeIn.position.y = .19; tapeIn.rotation.z = 0; tapeIn.userData[-1].forEach(o => o.visible = false); if (!open) { lid.rotation.z = 0; turning = 0; } }
+const caseM = new T.MeshPhysicalMaterial({ color: "#dfe6ee", transparent: true, opacity: .45, roughness: .08 });
+function setTapes(all, now) {            // the one you're working on is in the player; the rest wait in their cases
+  tapeIn.visible = !!now; const same = now && inside && now.id === inside.id && now.name === inside.name && now.color === inside.color, swapped = now?.id !== inside?.id; inside = now ? { id: now.id, name: now.name, color: now.color } : null; if (now && !same) { if (swapped) settleTape(); showSide(swapped ? 0 : sideUp); }
+  caseS.forEach(g => { S.remove(g); g.traverse(o => { o.geometry?.dispose(); if (o.userData.own) { const i = glow.findIndex(e => e[0] === o.material); if (i >= 0) glow.splice(i, 1); o.material.map.dispose(); o.material.dispose(); } }); });
+  caseS = all.filter(t => t !== now).slice(-6).map((t, i) => { const g = new T.Group(); g.position.set(8.44 + (hash(t.id) % 5 - 2) * .012, 2.175 + i * .073, 2.8); g.rotation.y = -.12 + (hash(t.id) % 7 - 3) * .05; g.scale.setScalar(.86); S.add(g); rbox(.56, .08, .36, .01, caseM, 0, 0, 0, g); box(.52, .062, .33, M(t.color, .7), 0, 0, 0, g);
+    const m = paper(tex(500, 58, (c, w, h) => { c.fillStyle = t.color; c.fillRect(0, 0, w, h); c.fillStyle = "#1b1a18"; c.font = "42px Marker"; c.fillText(t.name, 14, 44, w - 28); }), .3); plane(.5, .058, m, 0, 0, .183, 0, 0, g).userData.own = true; return hit(g, "tape"); });
+  light(mood); wake(true);
+}
+const tapeOn = v => { if (tapeRun !== v) { tapeRun = v; wake(); } };
+
 // light switch by the counter
 const sw = new T.Group(); sw.position.set(6.2, 3.12, -7.4); S.add(sw); rbox(.34, .5, .05, .03, M("#efe6d0", .5), 0, 0, 0, sw); const toggleM = box(.09, .2, .1, M("#fffaf0", .4), 0, .05, .05, sw); { const hb = new T.Mesh(new T.PlaneGeometry(.9, .9), new T.MeshBasicMaterial({ visible: false })); hb.position.z = .12; sw.add(hb); } hit(sw, "switch");
 plane(.7, .2, tag("lights", "#ff9ac0"), 6.2, 2.72, -7.39, 0, .04);
@@ -519,7 +553,8 @@ function shot(v) {
   const s = digging?.slot || slots.get("clerk"), z = s ? s.z + s.dz : 0;
   if (v == "dig") return [[s.x + .05, s.y + 2.3, z + 2.95], [s.x, s.y + .5, z], 42];
   if (v == "pull") return [[s.x + .22, s.y + 2, z + 3.3], [s.x + .19, s.y + 1.18, z + .4], 42];
-  if (v == "play") return [[6.98, 5.6, 4.85], [7.25, 2.75, .5], 47];
+  if (v == "play") return [[7.02, 5.75, 5.0], [7.3, 2.6, .74], 48];
+  if (v == "tape") return [[8.0, 4.3, 4.5], [8.2, 2.15, 2.2], 34];
   if (v == "zine") return [[-5.4, 2.35, 2.5], [-6.04, 1.86, -1.7], 47];
   if (v == "window") return [[7.3, 4.36, -5.0], [7.35, 4.33, -7.44], 40];
   return [[-.7, 4.5, 9.9], [1.05, 2.0, -3], 55];
@@ -539,22 +574,24 @@ let digging = null;   // {slot, recs, at, meshes: Map(rec -> mesh), tabs: Map(in
 const tabM = new Map(), TABC = ["#f4efe0", "#ffe04a", "#ff9ac0", "#8fe0a0"];
 function tab(name, n) { const key = name + n % 3; if (!tabM.has(key)) { const c = TABC[hash(name) % 4], x = [16, 140, 264][n % 3]; tabM.set(key, M("#fff", .6, { side: T.DoubleSide, alphaTest: .5, map: tex(512, 600, (g, w, h) => { g.fillStyle = c; g.fillRect(0, 62, w, h); g.beginPath(); g.roundRect(x, 0, 232, 100, 14); g.fill(); g.fillStyle = "#17150f"; g.textAlign = "center"; let z = 46; do g.font = `${z -= 2}px Marker`; while (g.measureText(name).width > 212 && z > 24); g.fillText(name, x + 116, 47, 212); }) })); } const o = new T.Mesh(tabG, tabM.get(key)); o.castShadow = o.receiveShadow = true; return o; }
 const tabG = new T.PlaneGeometry(1.03, 1.2); tabG.translate(0, .6, 0);
-const STAND = 15, FLAT = 6;
+const FLAT = 6, TOPPLE = 1.06;      // how many flipped records stay in view, and how far they lean
 function pose(r, o, jitter) {   // where record number r (0 = the one you're looking at) belongs
   const s = digging.slot, z = s.z + s.dz;
-  if (r < 0) { const k = -r - 1; o.set(s.x + jitter, s.y + .02 - k * .004, z + .52 + k * .05, 1.06 + k * .035); }
+  if (r < 0) {                  // flipped ones lie against each other, with the front one resting on the rim of the bin or crate
+    const ahead = Math.min(FLAT, digging.at) + r, y = s.y + s.base, rest = s.z + s.rim[0] - .02 - (s.rim[1] + .03 - y) * Math.tan(TOPPLE); o.set(s.x + jitter, y, rest - ahead * .045, TOPPLE);
+  }
   else o.set(s.x + jitter * (r ? 1 : 0), s.y + (r ? 0 : .3) , z + .30 - r * .088 - (r ? .02 : 0), r ? -.2 : -.17);
 }
 const P4 = new T.Vector4();
 function layDig(jump) {
   if (!digging) return; const { recs, at, meshes, tabs } = digging;
-  for (const [r, m] of meshes) { const k = recs.indexOf(r) - at; if (k < -FLAT || k > STAND) { S.remove(m); meshes.delete(r); } }
-  for (let i = Math.max(0, at - FLAT); i <= Math.min(recs.length - 1, at + STAND); i++) {
+  for (const [r, m] of meshes) { const k = recs.indexOf(r) - at; if (k < -FLAT || k > digging.slot.stand) { S.remove(m); meshes.delete(r); } }
+  for (let i = Math.max(0, at - FLAT); i <= Math.min(recs.length - 1, at + digging.slot.stand); i++) {
     let m = meshes.get(recs[i]); if (!m) { m = sleeve(recs[i]); m.userData.jit = (hash(recs[i].id) % 9 - 4) * .006; meshes.set(recs[i], m); m.userData.fresh = true; }
     m.userData.hit = { type: "record", id: i }; pose(i - at, P4, m.userData.jit); m.userData.to = P4.clone(); if (jump || m.userData.fresh) { m.position.set(P4.x, P4.y, P4.z); m.rotation.x = P4.w; m.userData.fresh = false; }
   }
-  for (const [i, o] of tabs) if (i <= at || i > at + STAND || !digging.marks.includes(i)) { S.remove(o); tabs.delete(i); }
-  digging.marks.forEach((i, n) => { if (i <= at || i > at + STAND) return; let o = tabs.get(i); const fresh = !o; if (!o) { o = tab(recs[i].artist, n); tabs.set(i, o); S.add(o); } o.userData.hit = { type: "tab", id: i }; pose(i - at - .5, P4, 0); P4.y = digging.slot.y; P4.w = -.2; o.userData.to = P4.clone(); if (jump || fresh) { o.position.set(P4.x, P4.y, P4.z); o.rotation.x = P4.w; } });
+  for (const [i, o] of tabs) if (i <= at || i > at + digging.slot.stand || !digging.marks.includes(i)) { S.remove(o); tabs.delete(i); }
+  digging.marks.forEach((i, n) => { if (i <= at || i > at + digging.slot.stand) return; let o = tabs.get(i); const fresh = !o; if (!o) { o = tab(recs[i].artist, n); tabs.set(i, o); S.add(o); } o.userData.hit = { type: "tab", id: i }; pose(i - at - .5, P4, 0); P4.y = digging.slot.y; P4.w = -.2; o.userData.to = P4.clone(); if (jump || fresh) { o.position.set(P4.x, P4.y, P4.z); o.rotation.x = P4.w; } });
   wake(true);
 }
 const marksOf = recs => recs.map((r, i) => i).filter(i => recs[i].artist && recs[i].artist !== recs[i - 1]?.artist && recs[i].artist === recs[i + 1]?.artist);
@@ -612,13 +649,14 @@ function frame(now) {
   if (!idling && raw < 1 && document.visibilityState == "visible") { frames++; slow = slow * .95 + raw * .05; if (frames > 50 && slow > .034) { frames = 0; slow = 0; if (dpr > 1) { dpr = Math.max(1, dpr - .5); size(); } else if (ao.enabled) ao.enabled = false; } }
   for (const t of [...tweens]) { t.t += dt; const k = Math.min(1, t.t / t.dur); t.fn(t.e(k)); if (k >= 1) { tweens.delete(t); t.done(); } live = shadows = true; }
   if (digging) { const f = 1 - Math.exp(-dt * (calm ? 200 : 17)); for (const m of [...digging.meshes.values(), ...digging.tabs.values()]) { const to = m.userData.to, up = m.userData.hit.id === hover && m.userData.hit.id > digging.at ? .1 : 0, dy = to.y + up - m.position.y, dz = to.z - m.position.z, da = to.w - m.rotation.x; if (Math.abs(dy) + Math.abs(dz) + Math.abs(da) > .0008) { m.position.y += dy * f; m.position.z += dz * f; m.position.x += (to.x - m.position.x) * f; m.rotation.x += da * f; live = shadows = true; } } }
+  if (tapeRun && !turning && !calm && (view == "room" || view == "play")) { for (const r of reels) r.rotation.y += dt * 2.1; if (view == "play") live = true; }
   spin += (spinTo - spin) * (1 - Math.exp(-dt * 2.5)); if (spin > .01) { platter.rotation.y -= spin * dt; if (view == "play") live = true; }
   const af = 1 - Math.exp(-dt * 3.2), da = armTo - arm.rotation.y, near = Math.abs(da) < .04, lift = armUp || !near ? -.06 : .002; if (Math.abs(da) > .0004) { arm.rotation.y += da * af; live = true; } if (Math.abs(lift - arm.rotation.x) > .0004) { arm.rotation.x += (lift - arm.rotation.x) * (1 - Math.exp(-dt * 7)); live = true; }
   tellTime(now); if (reverb && (view == "room" || view == "play" || view == "zine")) reverb.update(cam, mouse, Math.min(.1, dt));
   // the lava drifts whether or not a record is on, and each blob shrinks a little to fit the narrow top of the glass
   if (calm ? view == "play" && spin > .01 : view == "room" || view == "play") blobs.forEach((b, i) => { const p = now / (2600 + i * 700) + i * 2, y = .68 + Math.sin(p) * .24, r = b.geometry.parameters.radius, k = Math.min(1, (.155 - (y - .32) * .111 - Math.abs(b.position.x)) / r), tall = 1 + Math.cos(p) * .14; b.position.y = y; b.scale.set(k, k * tall, k); });
   for (const k of ["x", "y"]) { const d = mouse[k] - sway[k]; if (Math.abs(d) > .002) { sway[k] += d * (1 - Math.exp(-dt * 5)); live = true; } }
-  const amt = calm ? 0 : { room: .35, dig: .07, pull: .1, play: .06, window: .09, zine: .1 }[view]; cam.position.copy(CAM.p); cam.position.x += sway.x * amt; cam.position.y -= sway.y * amt * .5; cam.lookAt(CAM.t); const want = 1.6, half = Math.tan(CAM.f * Math.PI / 360); cam.fov = Math.min(100, Math.atan(half * Math.max(1, want / cam.aspect)) * 360 / Math.PI); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  const amt = calm ? 0 : { room: .35, dig: .07, pull: .1, play: .06, window: .09, zine: .1, tape: .05 }[view]; cam.position.copy(CAM.p); cam.position.x += sway.x * amt; cam.position.y -= sway.y * amt * .5; cam.lookAt(CAM.t); const want = 1.6, half = Math.tan(CAM.f * Math.PI / 360); cam.fov = Math.min(100, Math.atan(half * Math.max(1, want / cam.aspect)) * 360 / Math.PI); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   const fs = (now - flashAt) / 1000, pulse = (t0, fall) => fs < t0 ? 0 : Math.exp(-(fs - t0) / fall) * Math.min(1, (fs - t0) / .03), flash = fs > 2 ? 0 : calm ? .25 * Math.sin(Math.min(1, fs / 2) * Math.PI) : Math.min(1, pulse(0, .09) * .55 + pulse(.2, .28) * .8); storm.intensity = flash * 140; halo.intensity = flash * 6; glass.color.setScalar(1 + flash * 1.4); if (fs < 2) live = true;
   if (view == "window" && now - painted > 30 || view == "room" && now - painted > (raining || fs < 2.2 ? 40 : 90)) paintWindow(now, flash, view == "window");
   if (view == "room" || view == "play") { flames.forEach((f, i) => { const w = calm ? 1 : 1 + Math.sin(now / 90 + i * 9) * .07 + Math.sin(now / 37 + i * 5) * .05; f.scale.set(f.userData.k / Math.sqrt(w), f.userData.k * w, f.userData.k / Math.sqrt(w)); f.rotation.z = calm ? 0 : Math.sin(now / 260 + i * 4) * .07; }); candle.intensity = 2.4 * (calm ? 1 : 1 + Math.sin(now / 83) * .06 + Math.sin(now / 211) * .06); }
@@ -630,15 +668,15 @@ function frame(now) {
 
 /* ---------- pointing ---------- */
 const ray = new T.Raycaster(), v2 = new T.Vector2(); let hover = -1;
-const OK = { room: ["bin", "crate", "player", "stack", "switch", "sign", "window", "incense", "lava", "flyer", "bell", "gold", "store", "rack", "zine", "clock", "cat"], window: ["window"], zine: ["zine"], dig: ["record", "tab"], pull: ["held", "disc"], play: ["gold", "player", "stack", "disc", "incense", "lava", "bell", "cat"] };
+const OK = { room: ["bin", "crate", "player", "stack", "switch", "sign", "window", "incense", "lava", "flyer", "bell", "gold", "store", "rack", "zine", "clock", "cat", "tape"], tape: [], window: ["window"], zine: ["zine"], dig: ["record", "tab"], pull: ["held", "disc"], play: ["gold", "player", "stack", "disc", "incense", "lava", "bell", "cat", "tape"] };
 function under(e) { v2.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); ray.setFromCamera(v2, cam); for (const h of ray.intersectObjects(S.children, true)) { const u = h.object.userData.hit; if (u && OK[view].includes(u.type) && h.object.visible) return { ...u, point: h.point, object: h.object }; } return null; }
 canvas.addEventListener("pointermove", e => { if (e.pointerType == "mouse") { mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = e.clientY / innerHeight * 2 - 1; wake(); } if (e.buttons) return; const u = under(e); canvas.style.cursor = u ? "pointer" : view == "dig" ? "grab" : "default"; hover = view == "dig" && u?.type == "record" ? u.id : -1; on.hover?.(u, e); });
 canvas.addEventListener("pointerleave", () => { hover = -1; on.hover?.(null); wake(); });
 const tap = e => { const u = under(e); if (u?.type == "disc" && view == "play" && plate) { const p = platter.worldToLocal(u.point.clone()); u.frac = (OUT - Math.hypot(p.x, p.z)) / (OUT - IN); } if (u) on.tap(u); };
 
 size(); setName(shopName); light(night ? 1 : 0); [CAM.p, CAM.t].forEach((v, i) => v.set(...shot("room")[i]));
-return { setCat, sees, get cat() { return reverb; }, setZines, zineBox, zineOut, rest: v => { resting = v; wake(!v); }, setBins, setCrates, setWall, setStack, setName, openDig, closeDig, moveDig, hold, reveal, letGo, playRecord, flipTo, needle, spinning, tvOn, takeOff, onlyTv: v => { tvOnly = v; wake(); }, ring, menuBox, menuUp: v => { menu.visible = v; wake(); }, goto, tap, settle, wake,
+return { tvClock, setTapes, tapeOn, tapeSide, get tapeUp() { return sideUp; }, setCat, sees, get cat() { return reverb; }, setZines, zineBox, zineOut, rest: v => { resting = v; wake(!v); }, setBins, setCrates, setWall, setStack, setName, openDig, closeDig, moveDig, hold, reveal, letGo, playRecord, flipTo, needle, spinning, tvOn, takeOff, onlyTv: v => { tvOnly = v; wake(); }, ring, menuBox, menuUp: v => { menu.visible = v; wake(); }, goto, tap, settle, wake,
   night: v => { const a = mood; return tween(.7, k => light(k < .15 ? a : k < .25 ? 1 - a : k < .4 ? a : lerp(a, v ? 1 : 0, (k - .4) / .6)), k => k); },
-  lava: v => { lavaPick = v; light(mood); }, rain: v => { raining = v; if (!v) flashAt = -1e9; paintWindow(performance.now(), 0, view == "window"); wake(); }, street, flash: () => { flashAt = performance.now(); wake(); }, incense: v => { burning = v; ember.visible = v; tween(v ? 1.2 : .6, k => smokeM.uniforms.amt.value = v ? k : 1 - k); }, hasSlot: id => slots.has(id), get view() { return view; }, get side() { return side; }, get stickers() { return S.children.flatMap(b => b.children?.filter(c => c.material === stickM).map(c => stickG.indexOf(c.geometry)) || []); }, get flyers() { return FLYERS.map(f => S.children.filter(o => o.material === f).length); }, spot: (what, id) => { const s = slots.get(id) || digging?.slot, B = new T.Box3(); if (what == "bin" && s) B.set(new T.Vector3(s.x - .7, s.y - 1.5, s.z - 1.2), new T.Vector3(s.x + .7, s.y + 1.15, s.z + 1.25)); else if (what == "dig" && s) B.set(new T.Vector3(s.x - .62, s.y, s.z + s.dz - .5), new T.Vector3(s.x + .62, s.y + 1.25, s.z + s.dz + .3)); else if (what == "player") B.set(new T.Vector3(5.92, 2.14, .82), new T.Vector3(7.95, 2.5, 2.25)); else if (what == "bell") B.setFromObject(bell).expandByScalar(.06); else return null;
+  lava: v => { lavaPick = v; light(mood); }, rain: v => { raining = v; if (!v) flashAt = -1e9; paintWindow(performance.now(), 0, view == "window"); wake(); }, street, flash: () => { flashAt = performance.now(); wake(); }, incense: v => { burning = v; ember.visible = v; tween(v ? 1.2 : .6, k => smokeM.uniforms.amt.value = v ? k : 1 - k); }, hasSlot: id => slots.has(id), get view() { return view; }, get side() { return side; }, get stickers() { return S.children.flatMap(b => b.children?.filter(c => c.material === stickM).map(c => stickG.indexOf(c.geometry)) || []); }, get flyers() { return FLYERS.map(f => S.children.filter(o => o.material === f).length); }, spot: (what, id) => { const s = slots.get(id) || digging?.slot, B = new T.Box3(); if (what == "bin" && s) B.set(new T.Vector3(s.x - .7, s.y - 1.5, s.z - 1.2), new T.Vector3(s.x + .7, s.y + 1.15, s.z + 1.25)); else if (what == "dig" && s) B.set(new T.Vector3(s.x - .62, s.y, s.z + s.dz - .5), new T.Vector3(s.x + .62, s.y + 1.25, s.z + s.dz + .3)); else if (what == "player") B.set(new T.Vector3(5.92, 2.14, .82), new T.Vector3(7.95, 2.5, 2.25)); else if (what == "bell") B.setFromObject(bell).expandByScalar(.06); else if (what == "tape") B.setFromObject(walk).expandByScalar(.05); else return null;
     let l = 1e9, t = 1e9, r = -1e9, b = -1e9; if (what == "player") for (const [X, Y] of corners() || []) { l = Math.min(l, X - 14); r = Math.max(r, X + 40); t = Math.min(t, Y - 24); } for (let i = 0; i < 8; i++) { const v = new T.Vector3(i & 1 ? B.max.x : B.min.x, i & 2 ? B.max.y : B.min.y, i & 4 ? B.max.z : B.min.z).project(cam); if (v.z > 1) return null; const X = (v.x + 1) / 2 * innerWidth, Y = (1 - v.y) / 2 * innerHeight; l = Math.min(l, X); r = Math.max(r, X); t = Math.min(t, Y); b = Math.max(b, Y); } return { left: l, top: t, width: r - l, height: b - t }; }, at: (x, y) => under({ clientX: x, clientY: y })?.type, get bellAt() { const p = bell.getWorldPosition(new T.Vector3()); p.y += .15; p.project(cam); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; }, get gap() { const v = p => (p.project(cam).x + 1) / 2 * innerWidth; onPlate.g.updateMatrixWorld(); return Math.min(...corners().map(c => c[0])) - Math.max(...[0, 1].map(y => v(onPlate.g.localToWorld(new T.Vector3(.5, y, 0))))); }, get plateRec() { return onPlate?.rec; }, get heldRec() { return held?.rec; } };
 }

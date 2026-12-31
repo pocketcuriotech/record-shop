@@ -25,24 +25,25 @@ export const api = {
 };
 export const art = url => !url ? "" : url.startsWith("/") ? url : "/img?u=" + q(url);
 
-// Crates live in ~/.crate-digger. Changes apply to the latest saved
+// Crates and tapes live in ~/.crate-digger. Changes apply to the latest saved
 // copy, so two open windows (or your iPad) can't silently overwrite each other.
-export const store = {
-  version: 0, crates: [], queue: Promise.resolve(),
-  async load() { this.take(await call("/api/crates")); },
-  take(d) { this.version = d.version; this.crates = d.crates; },
+const shelf = (what, path) => ({
+  version: 0, items: [], queue: Promise.resolve(),
+  async load() { this.take(await call(path)); },
+  take(d) { this.version = d.version; this.items = d[what]; },
   change(fn) {
     const run = async () => {
       for (let n = 0; n < 5; n++) {
-        const next = structuredClone(this.crates), out = fn(next);
+        const next = structuredClone(this.items), out = fn(next);
         try {
-          this.take(await call("/api/crates", { method: "PUT", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ version: this.version, crates: next }) }));
+          this.take(await call(path, { method: "PUT", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ version: this.version, [what]: next }) }));
           return out;
         } catch (e) { if (e.status !== 409) throw e; this.take(e.body); }
       }
-      throw new Error("Couldn't save your crates. Try that again.");
+      throw new Error(`Couldn't save your ${what}. Try that again.`);
     };
     return this.queue = this.queue.catch(() => {}).then(run);
   },
-};
+});
+export const store = Object.defineProperty(shelf("crates", "/api/crates"), "crates", { get() { return this.items; } }), tapeStore = shelf("tapes", "/api/tapes");
