@@ -1,10 +1,10 @@
 // Little shop noises, made on the spot so there are no audio files to load.
-let ctx, noise, master, shopBus, shopVol = .6; export const sound = { on: true, flip(n = 1) { for (let i = 0, k = Math.min(5, Math.abs(n)); i < k; i++) sleeve(i * .045, n < 0, 1.5 - i * .22); }, slide() { hiss(.4, 2600, .06); }, thump() { tone(70, .16, .3); hiss(.05, 500, .2); }, tape() { hiss(.03, 2400, .12); tone(150, .05, .1); hiss(.04, 1300, .16, .09); tone(95, .08, .16, .09); }, page() { hiss(.2, 2100, .05); hiss(.09, 800, .07, .13); }, click() { hiss(.02, 3200, .25); }, bell() { ding(); }, strike() { hiss(.35, 3000, .16); hiss(.8, 1500, .03, .2); }, crackle() { for (let i = 0; i < 26; i++) hiss(.006, 1800 + Math.random() * 4000, .03 + Math.random() * .1, Math.random() * 2.6); hiss(2.8, 5200, .012); } };
+let ctx, noise, master, shopBus, shopVol = .6; export const sound = { on: true, flip(n = 1) { for (let i = 0, k = Math.min(5, Math.abs(n)); i < k; i++) sleeve(i * .045, n < 0, 1.5 - i * .22); }, slide() { hiss(.4, 2600, .06); }, thump() { tone(70, .16, .3); hiss(.05, 500, .2); }, tape() { hiss(.03, 2400, .12); tone(150, .05, .1); hiss(.04, 1300, .16, .09); tone(95, .08, .16, .09); }, page() { hiss(.2, 2100, .05); hiss(.09, 800, .07, .13); }, click() { hiss(.02, 3200, .25); }, tune() { [1, 1.189, 1.498, 1.782, 1.498, 1.189, 1.335, 1.122, .891, 1].forEach((p, i) => ding(p, i * .33)); }, bell() { ding(); }, strike() { hiss(.35, 3000, .16); hiss(.8, 1500, .03, .2); }, crackle() { for (let i = 0; i < 26; i++) hiss(.006, 1800 + Math.random() * 4000, .03 + Math.random() * .1, Math.random() * 2.6); hiss(2.8, 5200, .012); } };
 
 // The counter bell, heard softly: a gentle strike, a few pure notes that fade at their own pace, and no sharp edge.
-function ding() {
-  if (!ready()) return; const t = ctx.currentTime + .03, soft = ctx.createBiquadFilter(); soft.type = "lowpass"; soft.frequency.value = 2600; soft.Q.value = .3; soft.connect(shopBus);
-  for (const [f, v, len] of [[1046, .027, 1.5], [1049, .016, 1.7], [2110, .007, .6], [3150, .002, .3]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v, t + .009); g.gain.exponentialRampToValueAtTime(.0001, t + len); o.connect(g).connect(soft); o.start(t); o.stop(t + len + .02); }
+function ding(pitch = 1, wait = 0) {
+  if (!ready()) return; const t = ctx.currentTime + .03 + wait, soft = ctx.createBiquadFilter(); soft.type = "lowpass"; soft.frequency.value = 2600; soft.Q.value = .3; soft.connect(shopBus);
+  for (const [f, v, len] of [[1046, .027, 1.5], [1049, .016, 1.7], [2110, .007, .6], [3150, .002, .3]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f * pitch; g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v, t + .009); g.gain.exponentialRampToValueAtTime(.0001, t + len); o.connect(g).connect(soft); o.start(t); o.stop(t + len + .02); }
 }
 // One cardboard sleeve falling against the next: a swish of air, then a soft landing. Every one differs a little.
 function sleeve(wait, back, vol) {
@@ -64,10 +64,13 @@ export function leader(on) {
   g.gain.setValueAtTime(0, ctx.currentTime); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.045, t + .2); g.gain.setValueAtTime(.045, t + 1.1); g.gain.linearRampToValueAtTime(0, t + 1.7);
   s.connect(high).connect(low).connect(g).connect(shopBus); s.start(t, Math.random() * 2); s.stop(t + 1.8); s.onended = () => { if (lead === me) lead = null; };
 }
-// Reverb's collar, somewhere in the shop: a few tiny soft notes.
+// Reverb's collar, somewhere in the shop: one tiny brass bell, shaken a few times as he trots in. A bell's overtones don't
+// line up like a tune's do, and the high ones die first. That, and the tick of the clapper, is what makes it a bell.
 export function jingle() {
-  if (!ready()) return; const soft = ctx.createBiquadFilter(), side = ctx.createStereoPanner(); soft.type = "lowpass"; soft.frequency.value = 3200; side.pan.value = Math.random() * .8 - .4; soft.connect(side).connect(shopBus);
-  [0, .11, .19, .42, .5].forEach((at, i) => { const t = ctx.currentTime + .05 + at, v = [.024, .016, .02, .014, .009][i]; for (const [f, k] of [[2093, 1], [2794, .5]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f * (1 + (i % 3 - 1) * .035); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v * k, t + .006); g.gain.exponentialRampToValueAtTime(.0001, t + .32); o.connect(g).connect(soft); o.start(t); o.stop(t + .34); } });
+  if (!ready()) return; const soft = ctx.createBiquadFilter(), side = ctx.createStereoPanner(); soft.type = "lowpass"; soft.frequency.value = 9500; soft.Q.value = .3; side.pan.value = Math.random() * .8 - .4; soft.connect(side).connect(shopBus);
+  [0, .13, .22, .47, .58, .71].forEach((at, i) => { const t = ctx.currentTime + .05 + at + Math.random() * .025, v = [.017, .011, .014, .012, .008, .005][i] * (.85 + Math.random() * .3);
+    for (const [m, k, len] of [[1, .8, .85], [1.004, .45, .75], [1.52, .5, .6], [2.03, .7, .55], [2.74, .55, .38], [3.76, .35, .2]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 2280 * m; g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v * k, t + .0015); g.gain.exponentialRampToValueAtTime(.0001, t + len); o.connect(g).connect(soft); o.start(t); o.stop(t + len + .02); }
+    const n = ctx.createBufferSource(), h = ctx.createBiquadFilter(), g = ctx.createGain(); n.buffer = noise; h.type = "highpass"; h.frequency.value = 5200; g.gain.setValueAtTime(v * .7, t); g.gain.exponentialRampToValueAtTime(.0001, t + .012); n.connect(h).connect(g).connect(soft); n.start(t, Math.random() * 2); n.stop(t + .02); });
 }
 // A purr: soft puffs, about 24 a second, that swell as he breathes in and out. A laptop can't play a real purr's low notes,
 // so most of it sits a little higher, where small speakers can manage it.

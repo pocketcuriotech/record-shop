@@ -1,6 +1,6 @@
 # Record Shop
 
-**Version 1.2, the third pressing.**
+**Version 1.3, "The Flip Side."**
 
 A 90s basement record store you can dig through. Flip through crates, pull a record, put it on the turntable, and keep the good ones. The music comes from YouTube and SoundCloud through their own players.
 
@@ -13,6 +13,17 @@ A 90s basement record store you can dig through. Flip through crates, pull a rec
 New to this? The [Windows install guide with pictures](docs/How_to_install_Record_Shop.pdf) walks you through it.
 
 Installed apps check `version.txt` here and offer new versions inside the shop.
+
+## The flip side
+
+Press "Turn around" and there's another half of the shop.
+
+- **The couch.** Click it to sit down and look out at the shop. The zine on the coffee table opens the zines from there.
+- **The curio machine.** It takes tokens, and what comes out is a surprise: colors for the shop, curios and tarot decks. You never get the same prize twice. The first token is free. After that you get one for every 45 minutes of music you listen to, and a bonus for hearing a whole album or mixtape. The dish holds three.
+- **The back room.** Step through the beads to find your curios on the old library shelves. Click one to see what it does, or its label to read about it. The tarot table is in the nook.
+- **Shop colors.** The paint bucket changes the color of the record player, TV, tape player, curio machine, carpet and couch.
+
+Tokens and prizes are saved in `~/.crate-digger`, and updates leave them alone.
 
 ## Mixtapes
 
@@ -34,8 +45,8 @@ The zines that come with the shop are in `static/zines`; `How to add a zine.txt`
 - The shop only answers this computer, unless you start it with `--lan`. That lets anyone on your network open it and change your crates, so use it only at home.
 - "Change the bins" in the shop adds, edits, reorders or puts away genres. `bins.json` is only the starter set.
 - Lookups use the unofficial [ytmusicapi](https://github.com/sigma67/ytmusicapi) library, so a change at YouTube can break them until it is updated.
-- Keys: up/down flip, left/right jump between artists, Enter pulls a record, P plays it, S adds it to your stack, minus and plus change the music volume, Esc goes back.
+- Keys: up/down or W/S flip, left/right jump between artists, Enter pulls a record, P plays it, E adds it to your stack, minus and plus change the music volume, Esc goes back.
 
 ## Layout
 
-`server.py` looks up music and saves crates. `static/` is the shop itself: `shop.js` is the 3D room, `app.js` the buttons, `tour.js` the first-visit tour, `player.js` the music, `share.js` the picture you can send, `maker.js` the zine maker, `press.js` the page drawing it uses, `swap.js` zine and tape sharing, `tapes.js` the mixtapes, `insert.js` the printed insert, `street.js` what goes on outside the window, `cat.js` the shop cat, `sound.js` the shop noises. `boot.py` and `updates.py` run and update the installed apps. `mac/` and `windows/` build them: run `pack.py` in either one. `lib/` and `static/vendor/` are other people's open source work, with their licences.
+`server.py` looks up music and saves crates. `static/` is the shop itself: `shop.js` is the 3D room, `app.js` the buttons, `tour.js` the first-visit tour, `player.js` the music, `share.js` the picture you can send, `maker.js` the zine maker, `press.js` the page drawing it uses, `swap.js` zine and tape sharing, `tapes.js` the mixtapes, `insert.js` the printed insert, `street.js` what goes on outside the window, `cat.js` the shop cat, `machine.js` the curio machine and its tokens, `paint.js` the shop colors, `back/` the back room, `sound.js` the shop noises. `boot.py` and `updates.py` run and update the installed apps. `mac/` and `windows/` build them: run `pack.py` in either one. `lib/` and `static/vendor/` are other people's open source work, with their licences.

@@ -25,7 +25,7 @@ export async function soundcloudRecords(scUrl) {
 }
 
 export const player = {
-  list: [], at: -1, playing: false, volume: .8, onChange() {}, onNotice() {}, onVolume() {}, onEnd() {},
+  list: [], at: -1, playing: false, volume: .8, onChange() {}, onNotice() {}, onVolume() {}, onEnd() {}, onBlocked() {},
   // One volume for both services, curved because ears hear loudness in ratios. YouTube only takes whole numbers from 0 to
   // 100, so the curve is just gentle enough that every notch at the quiet end still changes something.
   setVolume(v) { this.volume = Math.min(1, Math.max(0, v)); if (yt?.isMuted?.() && v > 0) yt.unMute(); this.applyVolume(); },
@@ -56,6 +56,8 @@ export const player = {
     const t = this.track; if (!t) return null; const isYt = t.source === "youtube", ready = !isYt || !yt?.getVideoData || yt.getVideoData()?.video_id === t.videoId;
     const all = ready && (isYt ? yt?.getDuration?.() : scLen) || t.seconds; return all ? Math.max(0, all - (ready ? this.position() : 0)) : null;
   },
+  // How far into the song it really is, or null until the right one has loaded.
+  spot() { const t = this.track; if (!t) return null; const isYt = t.source === "youtube"; if (isYt && yt?.getVideoData?.()?.video_id !== t.videoId) return null; const all = isYt ? yt.getDuration?.() : scLen; return all ? { pos: this.position(), all } : null; },
   stop() { turn++; clearTimeout(pendingSkip); this.list = []; this.at = -1; this.playing = false; yt?.pauseVideo?.(); sc?.pause(); this.onChange(); },
   toggle() {
     if (!this.track) return;
@@ -65,7 +67,7 @@ export const player = {
   set(p) { if (p) { failures = 0; heard = true; } if (this.playing !== p) { this.playing = p; this.onChange(); } },
   blocked(me) {
     if (me !== turn) return;
-    const t = this.track, last = this.at + 1 >= this.list.length;
+    const t = this.track, last = this.at + 1 >= this.list.length; this.onBlocked(t);
     if (++failures >= 5 || last) { this.playing = false; this.onChange();
       if (last && heard && failures < 5) pendingSkip = setTimeout(() => me === turn && this.next(), 1500);       // the rest of the record played, so it still counts as finished
       return this.onNotice(`"${t.title}" can't play here. Use "Open original" to hear it.`); }

@@ -46,4 +46,4 @@ const shelf = (what, path) => ({
     return this.queue = this.queue.catch(() => {}).then(run);
   },
 });
-export const store = Object.defineProperty(shelf("crates", "/api/crates"), "crates", { get() { return this.items; } }), tapeStore = shelf("tapes", "/api/tapes");
+export const store = Object.defineProperty(shelf("crates", "/api/crates"), "crates", { get() { return this.items; } }), tapeStore = shelf("tapes", "/api/tapes"), prizeStore = shelf("prizes", "/api/prizes");

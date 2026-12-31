@@ -1,4 +1,4 @@
-import { api, art, store, tapeStore } from "./api.js";
+import { api, art, store, tapeStore, prizeStore } from "./api.js";
 import { player, soundcloudRecords } from "./player.js";
 import { sound, rain, thunder, traffic, purr, jingle, shopVolume, playing, leader } from "./sound.js";
 import { createShop } from "./shop.js";
@@ -7,6 +7,9 @@ import { createTour } from "./tour.js";
 import { drawFind } from "./share.js";
 import { shareZine, takeIn, zineFiles, askForZine, macApp, tapeFiles, takeTapes } from "./swap.js";
 import { createTapes, TAPE_ICON } from "./tapes.js";
+import { createPaint } from "./paint.js";
+import { createMachine } from "./machine.js";
+import { PRIZES } from "./back/things.js";
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const btn = (textContent, onclick, className = "s", more = {}) => el("button", { type: "button", textContent, onclick, className, ...more });
@@ -37,10 +40,10 @@ function deskMove(back) {
 }
 
 /* ---------- moving around ---------- */
-const setView = v => { if (v != "zine") shut(true); if (document.body.dataset.view == "tape" && v != "tape") tapes.close(); document.body.dataset.view = v; if (v != "room") putDesk(); $("back").textContent = v == "tape" && tapeFrom ? "Back to the turntable" : v == "dig" || !dig ? "Back to the shop" : v == "pull" ? "Put it back" : "Back to digging"; $("tip").hidden = true; dockUpdate(); };
+const setView = v => { if (v != "zine") shut(true); $("mags").hidden = true; if (document.body.dataset.view == "den" && v != "den") { denLoad(false); den?.hide(); shop.rest(false); catDue = spell(.5, 2); } if (document.body.dataset.view == "tape" && v != "tape") tapes.close(); document.body.dataset.view = v; if (v != "room") putDesk(); $("back").textContent = v == "sit" ? "Get up" : v == "machine" ? "Step back" : v == "tape" && tapeFrom ? "Back to the turntable" : v == "dig" || !dig ? "Back to the shop" : v == "pull" ? "Put it back" : "Back to digging"; $("tip").hidden = true; dockUpdate(); };
 function toRoom() { shop.letGo(false); shop.closeDig(); dig = null; $("msg").hidden = true; setView("room"); shop.goto("room"); }
 function toDig() { if (!dig) return toRoom(); setView("dig"); shop.goto("dig"); drawDig(); $("shop").focus(); }
-async function goBack() { const v = document.body.dataset.view; if (reading) return shut(); if (v == "make") return leaveMaker(); if (v == "tape" && tapeFrom) return toPlayer(); if (v == "dig" || v == "window" || v == "zine") return toRoom(); if (v == "pull") { sound.slide(); shop.letGo(); held = null; } toDig(); }
+async function goBack() { const v = document.body.dataset.view; if (v == "den") return den?.back(); if (v == "machine") { if (!curios.busy) { curios.putAway(); toBack(); } return; } if (reading) return shut(); if (!$("mags").hidden) return void ($("mags").hidden = true); if (v == "make") return leaveMaker(); if (v == "tape" && tapeFrom) return toPlayer(); if (v == "dig" || v == "window" || v == "zine" || v == "paint" || v == "back" || v == "sit") return toRoom(); if (v == "pull") { sound.slide(); shop.letGo(); held = null; } toDig(); }
 $("back").onclick = goBack;
 
 /* ---------- digging ---------- */
@@ -77,10 +80,12 @@ canvas.addEventListener("pointermove", e => { if (y0 === null) return; if (Math.
 canvas.addEventListener("pointerup", e => { const was = y0; y0 = null; if (was !== null && !moved) shop.tap(e); }); canvas.addEventListener("pointercancel", () => { y0 = null; });
 window.addEventListener("keydown", e => {
   if (e.target.closest("input,select,dialog") || e.metaKey || e.ctrlKey || e.altKey) return; const v = document.body.dataset.view;
-  if (e.key === "l" && (v == "room" || v == "play")) return lava();
+  if (e.key === "l" && (v == "room" || v == "sit" || v == "play")) return lava();
+  if (e.key === "Enter" && v == "machine" && !e.target.closest("button,a")) return curios.turn();
+  if (v == "den" && (e.key == "ArrowLeft" || e.key == "ArrowRight")) return den?.turnHead(e.key == "ArrowLeft" ? -.14 : .14, 0);
   if (e.key === "Escape") { if (!$("settings").hidden) { gear(false); return $("gear").focus(); } if (!$("desk").hidden) return closeDesk(); if (!$("lava").hidden) return lava(); if (!$("drawer").hidden) return closeDrawer(); if (v != "room") goBack(); return; }
-  const onBtn = e.target.closest("button,a"), k = v == "dig" ? { ArrowDown: () => flip(1), ArrowUp: () => flip(-1), ArrowRight: () => hop(1), ArrowLeft: () => hop(-1), Enter: onBtn ? null : () => pullOut(), s: () => toStack(dig.recs[dig.at]), p: () => playRec(dig.recs[dig.at]) }[e.key] : v == "pull" ? { p: () => held && playRec(held) }[e.key] : v == "zine" && reading ? { ArrowRight: () => turn(1), ArrowLeft: () => turn(-1) }[e.key] : null;
-  if (k && (v == "zine" || dig?.recs.length)) { e.preventDefault(); k(); }
+  const onBtn = e.target.closest("button,a"), k = v == "dig" ? { ArrowDown: () => flip(1), ArrowUp: () => flip(-1), s: () => flip(1), w: () => flip(-1), ArrowRight: () => hop(1), ArrowLeft: () => hop(-1), Enter: onBtn ? null : () => pullOut(), e: () => e.repeat || toStack(dig.recs[dig.at]), p: () => playRec(dig.recs[dig.at]) }[e.key.length == 1 ? e.key.toLowerCase() : e.key] : v == "pull" ? { p: () => held && playRec(held) }[e.key] : (v == "zine" || v == "sit") && reading ? { ArrowRight: () => turn(1), ArrowLeft: () => turn(-1) }[e.key] : null;
+  if (k && (v == "zine" || v == "sit" || dig?.recs.length)) { e.preventDefault(); k(); }
 });
 
 /* ---------- a record in your hands ---------- */
@@ -121,7 +126,8 @@ const restTable = () => { landing++; discReady = false; if (shop.plateRec) shop.
 const listen = (list, at) => { if (player.track) player.stop(); player.play(list, at); };             // play without leaving where you are
 async function land(rec, side, stay) { const me = ++landing; discReady = false; sound.slide(); if (await shop.playRecord(rec, side, stay) && me === landing) { discReady = true; sound.thump(); sound.crackle(); track(); } }
 let inDeck; player.onNotice = say; // When a record runs out it goes back, and the next one in the stack goes on. Tapes and whole crates just end.
-let through = local("through", true), after; player.onEnd = t => {
+player.onBlocked = t => curios.ears.blocked(t); let through = local("through", true), after; player.onEnd = t => {
+  curios.ears.end();
   if (!t) return; const id = t.rec.id, was = stack.some(x => x.id === id), one = !t.rec.tape && player.list.every(x => x.rec.id === id); if (was) setStack(stack.filter(x => x.id !== id));
   clearTimeout(after); if (one && (was || document.body.dataset.view != "tape")) after = setTimeout(() => through && player.track === t && !player.playing && nextRec(t), 2400);
 };
@@ -134,6 +140,7 @@ setInterval(() => shop?.tvClock(player.track ? player.left() : null), 500);
 let rolling = null; const roll = t => {     // hiss at the start of each side, and none if the tape is stopped
   const now = t?.rec.tape ? t.rec.tape + sideOf(t.rec, t) : null; if (now && player.playing) { if (now !== rolling) { rolling = now; leader(true); } } else { leader(false); if (!now) rolling = null; } };
 player.onChange = () => {
+  curios.ears.look();
   const t = player.track; onTable = t && !t.rec.tape ? t.rec.id : null; if (onTable !== shown) showStack(); document.querySelectorAll("[data-do=toggle]").forEach(b => b.textContent = player.playing ? "Pause" : "Play"); document.querySelectorAll("[data-do=prev]").forEach(b => b.disabled = !(player.at > 0)); document.querySelectorAll("[data-do=next]").forEach(b => b.disabled = player.at >= player.list.length - 1);
   if (t?.rec.tape !== inDeck) { inDeck = t?.rec.tape; shop.setTapes(tapeStore.items, tapes.loaded); }
   if (t) { if (t.rec.tape) { if (shop.plateRec) restTable(); shop.tapeSide(sideOf(t.rec, t), sound.tape); } else if (shop.plateRec?.id !== t.rec.id) land(t.rec, sideOf(t.rec, t), document.body.dataset.view != "play"); $("dockNow").textContent = [t.title, t.artist].filter(Boolean).join(" by "); }
@@ -193,7 +200,7 @@ $("shareClose").onclick = () => $("share").close(); $("share").onclose = () => {
 $("shareBtn").onclick = () => { const t = player.track; if (t) shareRecord(t.rec.tape ? { id: t.id, source: t.source, artist: t.artist, title: t.album, cover: t.cover, link: t.link } : t.rec, t); };
 
 /* ---------- the TV: the video is pinned to the 3D screen, or docked while you wander ---------- */
-let docked = true, small = local("onTv", false);      // small: the floating video is put away and plays on the shop's TV
+let docked = true, tvAt = "", small = local("onTv", false);      // small: the floating video is put away and plays on the shop's TV
 
 function warp(p) {                       // maps the 480x360 player onto four screen corners
   const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = p, dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2, sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3, d = dx1 * dy2 - dx2 * dy1, g = (sx * dy2 - dx2 * sy) / d, h = (dx1 * sy - sx * dy1) / d, w = 480, k = 360;
@@ -203,7 +210,7 @@ function dockUpdate() {
   if (!shop) return; const show = !!player.track && document.body.dataset.view != "play"; $("dock").hidden = !show; $("dock").classList.toggle("mini", small); $("dockMin").textContent = small ? "Show video" : "Minimize"; $("dockWhere").textContent = small ? "On the TV" : "Now playing"; $("screen").classList.toggle("far", small && show); shop.onlyTv(small); if (!player.track) return;
   if (docked && small) $("screen").style.transform = "translate(-9999px)"; else if (docked) { const b = $("dockTv").getBoundingClientRect(); $("screen").style.transform = b.width ? `translate(${b.left}px,${b.top}px) scale(${b.width / 480},${b.height / 360})` : "translate(-9999px)"; }
 }
-const onFrame = p => { const want = !p; if (want && !docked) { docked = true; dockUpdate(); } if (p) { docked = false; $("screen").style.transform = warp(p); } };
+const onFrame = p => { const want = !p; if (want && !docked) { docked = true; dockUpdate(); } if (p) { const t = warp(p); if (docked && !still()) $("screen").animate([{ opacity: 0 }, { opacity: 1 }], 220); if (docked || t != tvAt) $("screen").style.transform = tvAt = t; docked = false; } };
 addEventListener("resize", dockUpdate); new ResizeObserver(() => { document.body.style.setProperty("--under", $("left").getBoundingClientRect().bottom + "px"); if (docked && !small && !$("dock").hidden) dockUpdate(); }).observe($("left")); $("dockMin").onclick = () => { small = !small; keepLocal("onTv", small); docked = true; dockUpdate(); shop.wake(); };
 
 /* ---------- crates ---------- */
@@ -253,16 +260,43 @@ function drawCrates() {
 
 /* ---------- changing the bins ---------- */
 const ROOM = 14, byId = id => bins.find(b => b.id === id);
-function takeBins(d) { bins = d.bins; floor = d.floor; const g = (label, l) => { const o = el("optgroup", { label }); o.append(...l.map(b => new Option(b.name, b.id))); return o; }, back = bins.filter(b => !floor.includes(b.id)); $("binSel").replaceChildren(new Option("Pick a bin", ""), g("On the floor", floor.map(byId)), ...(back.length ? [g("In the back room", back)] : [])); shop.setBins(floor.map(byId)); }
+function takeBins(d) { bins = d.bins; floor = d.floor; const g = (label, l) => { const o = el("optgroup", { label }); o.append(...l.map(b => new Option(b.name, b.id))); return o; }, back = bins.filter(b => !floor.includes(b.id)); $("binSel").replaceChildren(new Option("Pick a bin", ""), g("On the floor", floor.map(byId)), ...(back.length ? [g("In storage", back)] : [])); shop.setBins(floor.map(byId)); }
 const saveBins = tryTo(async (next, changed) => { const d = await api.saveBins(next); if (changed) pileOf.delete(changed); if (document.body.dataset.view != "play") toRoom(); else { shop.closeDig(); dig = null; setView("play"); } takeBins(d); refresh(); return true; });
-function drawBins() {
-  $("drawerTitle").textContent = "Your bins"; const back = bins.filter(b => !floor.includes(b.id)), redo = async (f, all = bins) => { if (await saveBins({ floor: f, bins: all })) drawBins(); };
-  const row = (b, i) => { const on = i !== undefined, move = d => { const f = floor.slice(); [f[i], f[i + d]] = [f[i + d], f[i]]; redo(f); };
-    return el("div", { className: "it" }, el("div", { className: "head" }, el("b", { textContent: b.name }), ...(on ? [btn("↑", () => move(-1), "x", { disabled: !i, ariaLabel: `Move ${b.name} earlier` }), btn("↓", () => move(1), "x", { disabled: i == floor.length - 1, ariaLabel: `Move ${b.name} later` })] : []),
-      btn("Edit", () => editBin(b), "s", { ariaLabel: `Edit ${b.name}` }), on ? btn("Put away", () => redo(floor.filter(x => x !== b.id)), "s", { ariaLabel: `Put away ${b.name}` }) : btn("Bring out", () => redo([...floor, b.id]), "s", { disabled: floor.length >= ROOM, ariaLabel: `Bring out ${b.name}` }))); };
-  $("drawerBody").replaceChildren(btn("Make a new bin", () => editBin(), "b"), el("h3", { textContent: `On the floor (${floor.length} of ${ROOM})` }), ...floor.map((id, i) => row(byId(id), i)),
-    el("h3", { textContent: "In the back room" }), el("p", { className: "small", textContent: floor.length >= ROOM ? "The floor is full. Put a bin away to bring one of these out. You can still dig through them from the bin list." : "Bring any of these out onto the floor." }), ...back.map(b => row(b)),
+const FRONT = 6;                          // the first six stand in the front row, the rest along the back wall
+let binJob = Promise.resolve(), carrying = null;
+function drawBins(focus) {
+  $("drawerTitle").textContent = "Your bins"; const back = bins.filter(b => !floor.includes(b.id)), full = floor.length >= ROOM, on = el("div", { className: "bins" }), off = el("div", { className: "bins" }), rows = box => [...box.children].filter(r => r.dataset.bin), wall = el("p", { className: "small rowName", textContent: "Back row" });
+  const redo = async (f, all = bins) => { if (await saveBins({ floor: f, bins: all })) drawBins(); };
+  const mark = () => { const l = rows(on); if (l.length > FRONT) on.insertBefore(wall, l[FRONT]); else wall.remove(); };
+  // The list on screen is the order that gets saved, so quick moves in a row can't trip over each other.
+  const settle = focus => { mark(); const f = rows(on).map(r => r.dataset.bin), b = rows(off).map(r => r.dataset.bin); binJob = binJob.then(async () => { await saveBins({ floor: f, bins: [...f, ...b].map(byId).filter(Boolean) }); if (on.isConnected && !carrying) drawBins(focus); }); };
+  const row = (b, i) => { const out = i !== undefined, step = d => { const l = rows(on), k = l.indexOf(r) + d; if (k < 0 || k >= l.length) return; d < 0 ? l[k].before(r) : l[k].after(r); settle([b.id, d < 0 ? "up" : "down"]); };
+    const r = el("div", { className: "it" }, el("div", { className: "head" }, el("i", { className: "binGrip", title: "Drag to move" }), el("b", { textContent: b.name }), ...(out ? [btn("↑", () => step(-1), "x up", { disabled: !i, ariaLabel: `Move ${b.name} earlier` }), btn("↓", () => step(1), "x down", { disabled: i == floor.length - 1, ariaLabel: `Move ${b.name} later` })] : []),
+      btn("Edit", () => editBin(b), "s", { ariaLabel: `Edit ${b.name}` }), out ? btn("Put away", () => { off.prepend(r); settle(); }, "s", { ariaLabel: `Put away ${b.name}` }) : btn("Bring out", () => { on.append(r); settle(); }, "s", { disabled: full, ariaLabel: `Bring out ${b.name}` })));
+    r.dataset.bin = b.id; r.onpointerdown = e => { if (e.button || e.target.closest("button") || e.pointerType != "mouse" && !e.target.closest(".binGrip")) return; carryBin(e, r, { on, off, rows, mark, settle }); }; return r; };
+  on.append(...floor.map((id, i) => row(byId(id), i))); off.append(...back.map(b => row(b))); mark();
+  $("drawerBody").replaceChildren(btn("Make a new bin", () => editBin(), "b"), el("h3", { textContent: `On the floor (${floor.length} of ${ROOM})` }), el("p", { className: "small", textContent: "Drag a bin to move it. The order here is left to right in the shop." }), ...(floor.length ? [el("p", { className: "small rowName", textContent: "Front row" })] : []), on,
+    el("h3", { textContent: "In storage" }), el("p", { className: "small", textContent: full ? "The floor is full. Drop one of these on a bin to swap them. You can still dig through them from the bin list." : "Drag any of these up onto the floor." }), off,
     el("div", { className: "row", style: "margin-top:18px" }, btn("Go back to the starter bins", async () => { if (await ask("Swap your bins for the starter set? Any bins you made will be removed. Your crates stay.")) { const s = await tryTo(api.starterBins)(); if (s) redo(s.floor, s.bins); } })));
+  if (focus) { const r = rows(on).find(r => r.dataset.bin == focus[0]), b = r?.querySelector("." + focus[1]); (b?.disabled ? r.querySelector(".x:not(:disabled)") : b)?.focus(); }
+}
+// Carrying a bin up and down the list. The others make way as you pass, and the list scrolls when you reach its edge.
+function carryBin(e0, r, { on, off, rows, mark, settle }) {
+  if (carrying) return; const d = $("drawer"), from = r.parentNode, next = r.nextSibling, full = from == off && rows(on).length >= ROOM, slide = !matchMedia("(prefers-reduced-motion: reduce)").matches; let y = e0.clientY, going = false, swap = null, tick; const inList = () => y - d.getBoundingClientRect().top + d.scrollTop, grab = inList() - r.offsetTop;
+  const place = () => {
+    const at = inList(), mid = at - grab + r.offsetHeight / 2, box = at < off.offsetTop - 50 ? on : off, l = rows(box).filter(x => x != r); swap?.classList.remove("swap"); swap = null;
+    if (box == on && full) { swap = l.find(x => at >= x.offsetTop && at < x.offsetTop + x.offsetHeight) || null; swap?.classList.add("swap"); }
+    else { const before = l.find(x => mid < x.offsetTop + x.offsetHeight / 2) || null, last = l.at(-1), now = rows(box); if (r.parentNode != box || now[now.indexOf(r) + 1] != (before || undefined)) { const all = [...rows(on), ...rows(off)].filter(x => x != r), was = all.map(x => x.offsetTop); before ? before.before(r) : last ? last.after(r) : box.append(r); mark(); if (slide) all.forEach((x, i) => { const by = was[i] - x.offsetTop; if (by) x.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: 130, easing: "ease-out" }); }); } }
+    r.style.transform = `translateY(${inList() - grab - r.offsetTop}px)`;
+  };
+  const roll = () => { const b = d.getBoundingClientRect(), up = b.top + 70 - y, down = y - b.bottom + 70, by = up > 0 ? -Math.min(14, up / 4) : down > 0 ? Math.min(14, down / 4) : 0; if (by) { const was = d.scrollTop; d.scrollTop += by; if (d.scrollTop != was) place(); } tick = requestAnimationFrame(roll); };
+  const move = e => { if (e.pointerId != e0.pointerId) return; y = e.clientY; if (!going) { if (Math.abs(y - e0.clientY) < 5) return; if (!r.isConnected) return stop(); going = true; carrying = r; r.classList.add("carried"); d.classList.add("carrying"); sound.slide(); roll(); } place(); };
+  const stop = keep => {
+    removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", drop); removeEventListener("keydown", esc, true); cancelAnimationFrame(tick); if (!going) return; carrying = null; swap?.classList.remove("swap"); r.classList.remove("carried"); d.classList.remove("carrying"); r.style.transform = "";
+    if (!keep) { from.insertBefore(r, next?.parentNode == from ? next : null); mark(); return; } if (swap) { const hole = document.createComment(""); r.replaceWith(hole); swap.replaceWith(r); hole.replaceWith(swap); } sound.thump(); settle();
+  };
+  const up = e => { if (e.pointerId == e0.pointerId) stop(true); }, drop = e => { if (e.pointerId == e0.pointerId) stop(false); }, esc = e => { if (e.key == "Escape" && going) { e.preventDefault(); e.stopPropagation(); stop(false); } };
+  addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", drop); addEventListener("keydown", esc, true);
 }
 function editBin(b) {
   const isNew = !b, id = b?.id ?? uid(), artists = (b?.artists ?? []).map(a => ({ ...a })), page = drawerMode;
@@ -274,10 +308,10 @@ function editBin(b) {
   const fillIn = async () => { const g = name.value.trim(); if (!g) { name.focus(); return say("Name the bin first, so there's something to look for."); } auto.disabled = true; auto.textContent = "Looking..."; try { const n = (await api.suggest(g)).reduce((k, a) => k + add(a), 0); show(); say(n ? `Added ${n} artists. Remove any that don't fit.` : `Nothing new turned up for ${g}. Try different words, or add artists by name.`); return n; } catch (e) { say(e.message); } finally { auto.disabled = false; auto.textContent = "Find artists for me"; } };
   const auto = btn("Find artists for me", fillIn), look = tryTo(async e => { e.preventDefault(); const s = who.value.trim(); if (!s) return; const l = await api.artists(s); res.replaceChildren(l.length ? el("div", { className: "res" }, ...l.map(a => btn(a.name, () => { say(add(a) ? `Added ${a.name}.` : `${a.name} is already here.`); show(); res.replaceChildren(); who.value = ""; who.focus(); }, "t", { style: "width:100%" }))) : el("p", { className: "small", textContent: "No artist by that name." })); });
   const save = async () => { const n = name.value.trim(); if (!n) { name.focus(); return say("Give the bin a name."); } if (!artists.length && !await fillIn()) return; const out = { id, name: n, wander: +wander.value, artists }, next = isNew ? [...bins, out] : bins.map(x => x.id === id ? out : x), room = floor.length < ROOM;
-    if (await saveBins({ floor: isNew && room ? [...floor, id] : floor, bins: next }, id)) { if (drawerMode === page) drawBins(); say(isNew ? room ? `${n} is on the floor.` : `${n} is in the back room, because the floor is full.` : `Saved ${n}.`); } };
+    if (await saveBins({ floor: isNew && room ? [...floor, id] : floor, bins: next }, id)) { if (drawerMode === page) drawBins(); say(isNew ? room ? `${n} is on the floor.` : `${n} is in storage, because the floor is full.` : `Saved ${n}.`); } };
   $("drawerBody").replaceChildren(el("div", { className: "fld" }, el("label", { htmlFor: "binName", textContent: "What's in it?" }), name, el("div", { className: "row" }, auto)), el("span", { className: "lab", textContent: "Artists to dig from" }), chips,
     el("form", { className: "row", onsubmit: look, style: "margin-bottom:4px" }, who, el("button", { className: "s", textContent: "Add artist" })), res, el("div", { className: "fld", style: "margin-top:14px" }, el("label", { htmlFor: "binWander", textContent: "How far to wander" }), wander),
-    el("div", { className: "row" }, btn("Save bin", save, "b g"), btn("Cancel", drawBins, "b w"), ...(isNew ? [] : [btn("Delete bin", async () => { if (await ask(`Delete the ${b.name} bin?`) && await saveBins({ floor: floor.filter(x => x !== id), bins: bins.filter(x => x.id !== id) }, id)) drawBins(); }, "b r", { disabled: bins.length < 2 })]))); who.setAttribute("aria-label", "Artist to add"); show(); if (isNew) name.focus();
+    el("div", { className: "row" }, btn("Save bin", save, "b g"), btn("Cancel", () => drawBins(), "b w"), ...(isNew ? [] : [btn("Delete bin", async () => { if (await ask(`Delete the ${b.name} bin?`) && await saveBins({ floor: floor.filter(x => x !== id), bins: bins.filter(x => x.id !== id) }, id)) drawBins(); }, "b r", { disabled: bins.length < 2 })]))); who.setAttribute("aria-label", "Artist to add"); show(); if (isNew) name.focus();
 }
 function openYt() { const ids = flat().map(t => t.videoId).filter(Boolean); if (ids.length > 50) say(`YouTube takes 50 tracks at a time, so this opens the first 50 of ${ids.length}.`); window.open("https://www.youtube.com/watch_videos?video_ids=" + ids.slice(0, 50).join(","), "_blank", "noopener"); }
 
@@ -293,6 +327,9 @@ const incense = () => { isLit = !isLit; keepLocal("incense", isLit); shop.incens
 const gear = v => { $("settings").hidden = !v; $("gear").ariaExpanded = String(v); }; $("gear").onclick = () => gear($("settings").hidden); addEventListener("pointerdown", e => { if (!$("settings").hidden && !e.target.closest("#settings,#gear")) gear(false); }, true);
 const heard = () => setTimeout(() => playing() || say("Your browser is holding back the sound. Click anywhere in the shop, and check that this tab isn't muted."), 900);
 const showSnd = () => { $("snd").ariaPressed = sound.on; $("snd").textContent = `Shop sounds ${sound.on ? "on" : "off"}`; $("sndVol").hidden = !sound.on; };
+const paints = createPaint({ $, el, btn, local, keepLocal, sound, getShop: () => shop, found: () => prizeStore.items.found ?? [] }), toPaint = () => { closeDrawer(); gear(false); $("lava").hidden = true; sound.click(); setView("paint"); paints.open(); }; $("paintBtn").onclick = toPaint; $("paintClose").onclick = toRoom;
+const toMachine = () => { closeDrawer(); gear(false); sound.click(); setView("machine"); shop.goto("machine"); curios.rest(); }, curios = createMachine({ $, el, btn, sound, say, prizes: prizeStore, getShop: () => shop, toPaint, toShelf: p => toDen(p), curios: PRIZES, player, local, keepLocal });
+const toBack = () => { closeDrawer(); gear(false); $("lava").hidden = true; sound.click(); setView("back"); shop.goto("back"); }, sit = () => { closeDrawer(); gear(false); sound.slide(); setView("sit"); shop.goto("sit"); }; $("turnBtn").onclick = toBack;
 const LAVA = [["Orange", "#ff5a2a"], ["Red", "#ff2038"], ["Pink", "#ff3d9a"], ["Purple", "#9a4bff"], ["Blue", "#2f7bff"], ["Teal", "#1fd8c0"], ["Green", "#5fe04a"], ["Gold", "#ffb020"]];
 const lavaIs = v => { keepLocal("lava", v); shop.lava(v); for (const b of $("lavaSet").children) b.ariaPressed = String((b.dataset.c || null) === v); if (v) $("lavaOwn").value = v; };
 const lava = () => { $("lava").hidden = !$("lava").hidden; if (!$("lava").hidden) { sound.click(); $("lavaSet").firstChild.focus(); } };
@@ -314,25 +351,54 @@ $("binSel").onchange = e => { const b = bins.find(x => x.id === e.target.value);
 /* ---------- the tour (first visit, or from the settings) ---------- */
 const plain = () => { gear(false); $("lava").hidden = true; closeDrawer(); putDesk(); }, inRoom = () => { plain(); if (document.body.dataset.view != "room") toRoom(); }, near = id => () => $(id).getBoundingClientRect();
 const inBin = () => { plain(); if (document.body.dataset.view != "dig") { if (held) goBack(); else if (dig?.bin) toDig(); else openBin(byId(floor[Math.min(2, floor.length - 1)])); } };
-const tour = createTour({ onEnd: () => { keepLocal("toured", 1); inRoom(); $("shop").focus({ preventScroll: true }); }, steps: [
+const HOWS = 5;      // raise this when these cards change, and everyone sees them once more
+const HOW = [
+  { title: "Music earns tokens", text: "You get a token for every 45 minutes of music you listen to, whatever you play. Hear a whole album or mixtape and you get a bonus token.", go: inRoom, at: () => shop.spot("player") },
+  { title: "Spend them behind you", text: "Press Turn around to find the curio machine, then click it to spend a token. What comes out is a surprise. The dish only holds 3, so use them up.", go: () => { plain(); if (document.body.dataset.view != "back") toBack(); }, at: () => shop.spot("machine") },
+  { title: "New: shop colors", text: "The paint bucket is where you change how the shop looks. Colors you win at the machine work on the record player, TV, tape player, carpet, couch and the machine itself.", go: inRoom, at: near("paintBtn") },
+];
+// people who already know the shop get this one first: a gold token with two sides, and it's theirs to keep
+const NEWS = [{ look: "gold front", title: "\u201cThe Flip Side\u201d", text: "Version 1.3", go: inRoom }, { look: "gold", flip: true, title: "Feature Update Version 1.3!", text: "Turn around and there's a whole other half of the shop: a couch, a curio machine, and a back room behind the beads. This token is yours. Spend it at the machine!", go: inRoom }];
+const tour = createTour({ onFlip: () => sound.click(), onEnd: all => { keepLocal("toured", 1); keepLocal("howTokens", HOWS); curios.gift(); if (all) inRoom(); $("shop").focus({ preventScroll: true }); }, steps: [
   { title: () => `Welcome to ${local("shopName", DEFAULT)}`, text: "A basement full of records from YouTube Music and SoundCloud. Here's how to dig, listen and keep what you like. It takes about a minute.", go: inRoom },
   { title: "Pick a bin", text: "Every bin is a genre. Click one to walk up to it. The records change each time you restock, so there's always more to find.", go: inRoom, at: () => shop.spot("bin", floor[Math.min(2, floor.length - 1)]) },
-  { title: "Flip through", text: "Scroll, drag, or press the up and down keys to flip. Click a divider tab to jump to that artist, or any sleeve to bring it forward.", go: inBin, at: () => shop.spot("dig") },
+  { title: "Flip through", text: "Scroll, drag, or press W and S or the up and down keys to flip. Click a divider tab to jump to that artist, or any sleeve to bring it forward.", go: inBin, at: () => shop.spot("dig") },
   { title: "Found something?", text: "Pull it out to see the track list. Play it to hear it now. Add it to your stack for later. Found a good one? Pull it out and choose Share to send it to a friend.", go: inBin, at: near("digBtns") },
   { title: "Listen", text: "The record goes on the turntable and its video plays on the TV. Pause, skip, set the volume, or flip to side B. You can go back to digging while it plays.", go: () => { plain(); if (document.body.dataset.view != "play") toPlayer(); }, at: () => shop.spot("player") },
-  { title: "Make a mixtape", text: "The blue tape player is for mixtapes. Pick songs from any records, put them in order on side A and side B, and name it. Then play it here or send it to a friend.", go: () => { plain(); if (document.body.dataset.view != "play") toPlayer(); }, at: () => shop.spot("tape") },
+  { title: "Make a mixtape", text: "The tape player by the turntable is for mixtapes. Pick songs from any records, put them in order on side A and side B, and name it. Then play it here or send it to a friend.", go: () => { plain(); if (document.body.dataset.view != "play") toPlayer(); }, at: () => shop.spot("tape") },
   { title: "Your stack and crates", text: "The stack is what you want to hear next. Crates are for keeps: choose Keep it on any record and it's saved, even after you close the shop. Both are under this button. If crates crowd the floor, put some away.", go: inRoom, at: near("mine") },
   { title: "Ring the bell", text: "Looking for something? Ring the bell on the counter. Search for an artist or album, or paste a YouTube or SoundCloud link. The clerk puts what turns up in the Clerk's pulls bin.", go: inRoom, at: () => shop.spot("bell") },
-  { title: "Make it your shop", text: "Ring the bell and choose Change the bins to get here. Make a bin for any genre, edit the artists in it, put bins away, or bring others out from the back room.", go: () => { inRoom(); openDrawer("bins"); }, at: near("drawer") },
+  { title: "Make it your shop", text: "Ring the bell and choose Change the bins to get here. Make a bin for any genre, edit the artists in it, put bins away, or bring others out of storage.", go: () => { inRoom(); openDrawer("bins"); }, at: near("drawer") },
+  ...HOW,
   { title: "That's the shop", text: "Sound levels and this tour are under the cog. Have a poke around while you're here. Not everything is just decoration.", go: inRoom, at: near("gear") },
 ] });
 $("tourBtn").onclick = () => tour.start();
 
 /* ---------- looking out of the window ---------- */
-const seen = new Set(local("seen", [])); let quiet;
+const seen = new Set(local("seen", []).filter(id => id != "lostcat")); let quiet;
 const spotted = (id, words) => { if (document.body.dataset.view != "window") return; seen.add(id); keepLocal("seen", [...seen]); $("winSay").textContent = words; tally(); clearTimeout(quiet); quiet = setTimeout(() => { $("winSay").textContent = "All quiet. Give it a minute."; }, 20000); };
 const tally = () => { const n = seen.size, all = shop.street.total; $("winCount").textContent = n >= all ? `You've seen all ${all} things that happen out here.` : `You've seen ${n} of ${all} things that happen out here.`; };
 function lookOut() { closeDrawer(); setView("window"); shop.goto("window"); $("winSay").textContent = "All quiet out there. Give it a minute."; shop.street.soon(); tally(); const on = shop.street.now()[0]; if (on) spotted(...on); }
+
+/* ---------- the back room, through the beads: built the first time you go in ---------- */
+let den = null, making = null;
+const denLoad = on => { $("denLoad").classList.toggle("on", on); $("denLoad").lastElementChild.textContent = on ? "Loading the back room..." : ""; }, pause = ms => new Promise(q => setTimeout(q, ms));
+async function makeDen() {
+  const [mod] = await Promise.all([import("./back/index.js"), pause(450)]);      // the record has to be up and spinning before the hard work starts
+  const d = await mod.createBackRoom({ $, el, btn, local, keepLocal, sound, purr, low: new URLSearchParams(location.search).has("low"), owned: () => prizeStore.items?.found ?? [], binName: id => bins.find(b => b.id === id)?.name,
+    showBack: t => { $("back").textContent = t; }, toShop: () => { outside(); toRoom(); }, toMachine: () => { outside(); toMachine(); }, toBin: id => { outside(); openBin(bins.find(b => b.id === id)); } });
+  await d.warm(); return d;
+}
+async function toDen(prize) {
+  if (document.body.dataset.view == "den") return; closeDrawer(); gear(false); setView("den"); $("back").textContent = "Back to the shop"; const there = shop.goto("door"); shop.brush(); sound.flip(3);
+  try {
+    await there; if (document.body.dataset.view != "den") return;
+    if (!den) { denLoad(true); const least = pause(1400); try { den = await (making ??= makeDen()); } finally { making = null; } if (document.body.dataset.view == "den") await least; }
+    if (document.body.dataset.view != "den") return; if (catHere) { shop.setCat(null); catHere = null; } catDue = Infinity;      // Reverb beats you to it, by whatever way cats use
+    den.enter(prize, shop.outlook()); setTimeout(() => denLoad(false), 120); setTimeout(() => { if (document.body.dataset.view == "den") shop.rest(true); }, 700);
+  } catch (e) { console.error(e); denLoad(false); say("The door's stuck. Try again in a moment."); toBack(); }
+}
+const outside = () => { shop.rest(false); shop.stand("out"); };
 
 /* ---------- Reverb: he comes and goes, but never while you're looking ---------- */
 const MIN = 6e4, spell = (a, z) => Date.now() + (a + Math.random() * (z - a)) * MIN; let catHere = null, catDue = 0, hello = false;
@@ -351,6 +417,12 @@ function pet() {
 /* ---------- the zine rack ---------- */
 let zines = [], reading = null, at = 0, fold;
 const stock = async () => { try { zines = await api.zines(); await shop.setZines(zines); if (reading) shop.zineOut(reading.id); } catch {} };      // read again on every visit, so a zine dropped in the folder just turns up
+// the one on the coffee table: every zine on the rack, without getting up
+async function toMags() {
+  sound.page(); await stock(); if (document.body.dataset.view != "sit" || reading) return; const pick = z => { $("mags").hidden = true; readZine(z); };
+  $("magList").replaceChildren(...zines.map(z => el("button", { type: "button", onclick: () => pick(z) }, el("img", { src: z.pages[0], alt: "", loading: "lazy" }), el("span", { textContent: z.title })))); $("magNone").hidden = zines.length > 0; $("mags").hidden = false; $("tip").hidden = true; ($("magList").firstChild ?? $("magsClose")).focus({ preventScroll: true });
+}
+$("magsClose").onclick = () => { $("mags").hidden = true; };
 function toRack() { closeDrawer(); setView("zine"); sound.click(); shop.goto("zine"); stock(); }
 let turning = 0;
 function leafs(mover = -1) {        // Flat layers, in a set order. Only the pages you can see are drawn: the top one on each side, what a turning page uncovers, and the turning page. At rest the next ones along wait underneath, already painted.
@@ -360,17 +432,17 @@ function leafs(mover = -1) {        // Flat layers, in a set order. Only the pag
 function turn(by) { const to = Math.max(0, Math.min($("book").children.length, at + by)); if (to === at) return; const me = ++turning, mover = Math.min(at, to), l = $("book").children[mover]; if ($("book").dataset.busy) for (const x of $("book").children) x.getAnimations().forEach(a => a.finish()); at = to; $("book").dataset.busy = 1; sound.page(); leafs(mover); Promise.allSettled(l.getAnimations().map(a => a.finished)).then(() => { if (me !== turning || !reading) return; delete $("book").dataset.busy; leafs(); }); }
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 function carry(out) {                    // the cover grows out of its pocket, or shrinks back into it
-  const from = shop.zineBox(reading.id), l = $("book").getBoundingClientRect(); if (!from || still()) return null; const w = l.width / 2, x = innerWidth, cx = l.left + l.width / 2, cy = l.top + l.height / 2; if (!w || !x) return null;
+  const from = shop.zineBox(document.body.dataset.view == "sit" ? "table" : reading.id), l = $("book").getBoundingClientRect(); if (!from || still()) return null; const w = l.width / 2, x = innerWidth, cx = l.left + l.width / 2, cy = l.top + l.height / 2; if (!w || !x) return null;
   return $("desktop").animate([{ transform: `translate(${from.left + from.width / 2 - cx}px,${from.top + from.height / 2 - cy}px) scale(${from.width / w})`, transformOrigin: `${cx - $("desktop").getBoundingClientRect().left}px ${cy - $("desktop").getBoundingClientRect().top}px` }, { transform: "none", transformOrigin: `${cx - $("desktop").getBoundingClientRect().left}px ${cy - $("desktop").getBoundingClientRect().top}px` }], { duration: out ? 420 : 280, easing: out ? "cubic-bezier(.2,.85,.3,1)" : "ease-in", direction: out ? "normal" : "reverse" });
 }
 async function readZine(z) {
-  const cover = new Image(); cover.src = z.pages[0]; try { await cover.decode(); } catch { return say("That one's stuck together. Its pages wouldn't open."); } if (document.body.dataset.view != "zine" || reading) return;
+  const cover = new Image(); cover.src = z.pages[0]; try { await cover.decode(); } catch { return say("That one's stuck together. Its pages wouldn't open."); } if (!["zine", "sit"].includes(document.body.dataset.view) || reading) return;
   fold?.cancel(); turning++; delete $("book").dataset.busy; reading = z; at = 0; closer(false); $("book").style.setProperty("--ar", (cover.naturalWidth / cover.naturalHeight).toFixed(4)); const leaves = [];
   for (let i = 0; i < z.pages.length; i += 2) { const side = k => k < z.pages.length ? el("img", { src: z.pages[k], alt: `${z.title}, page ${k + 1}`, draggable: false, decoding: "sync" }) : el("i"); leaves.push(el("div", { className: "leaf" }, side(i), side(i + 1))); }
   await Promise.allSettled(leaves.flatMap(l => [...l.querySelectorAll("img")].slice(0, 2)).slice(0, 4).map(i => i.decode())); if (reading !== z) return; $("book").replaceChildren(...leaves); $("readTitle").replaceChildren(z.title, ...(z.by ? [el("small", { textContent: "by " + z.by })] : [])); $("reader").hidden = false; $("back").textContent = "Put it back"; leafs(); sound.page(); shop.zineOut(z.id); $("pgNext").focus({ preventScroll: true }); carry(true);
 }
 function shut(now) {
-  if (!reading) return; const z = reading, done = () => { fold = null; $("reader").hidden = true; $("book").replaceChildren(); shop.zineOut(null); }; closer(false); if (!now) { sound.page(); fold = at == 0 ? carry(false) : null; } reading = null; $("back").textContent = "Back to the shop"; $("shop").focus({ preventScroll: true });
+  if (!reading) return; const z = reading, done = () => { fold = null; $("reader").hidden = true; $("book").replaceChildren(); shop.zineOut(null); }; closer(false); if (!now) { sound.page(); fold = at == 0 ? carry(false) : null; } reading = null; $("back").textContent = document.body.dataset.view == "sit" ? "Get up" : "Back to the shop"; $("shop").focus({ preventScroll: true });
   if (fold) { $("reader").inert = true; fold.onfinish = fold.oncancel = () => { $("reader").inert = false; done(); }; } else done();
 }
 const closer = v => { $("desktop").classList.toggle("big", v); $("pgBig").setAttribute("aria-pressed", v); $("pgBig").textContent = v ? "Whole page" : "Look closer"; if (v) { const d = $("desktop"); d.scrollLeft = (d.scrollWidth - d.clientWidth) / 2; d.scrollTop = 0; } };
@@ -395,16 +467,16 @@ $("makeBtn").onclick = toMaker;
 
 /* ---------- open the shop ---------- */
 const openClerk = () => { const p = pileOf.get("clerk"); if (p?.recs.length) return resume(p); say("Ask for something and the clerk will pull records for you."); openDesk(); };
-const onTap = u => { const f = { bin: () => u.id == "clerk" ? openClerk() : openBin(bins.find(b => b.id === u.id)), crate: () => openCrate(u.id), player: () => document.body.dataset.view == "room" && toPlayer(), stack: () => openDrawer("stack"), tape: toTapes, switch: lights, sign: rename, window: () => document.body.dataset.view == "window" ? (weather(!isRain), sound.click()) : lookOut(), store: () => openDrawer("crates"), incense, lava, cat: pet, rack: toRack, zine: () => { if (document.body.dataset.view == "room") return toRack(); const z = zines.find(z => z.id === u.id); z ? readZine(z) : toMaker(); }, flyer: friend, bell: ringBell, gold: () => say("The third pressing. Version 1.2, December 2026."), record: () => u.id === dig.at ? pullOut() : flip(u.id - dig.at), tab: () => flip(u.id - dig.at), held: () => held?.sides && playRec(held), disc: () => {
+const onTap = u => { const f = { bin: () => u.id == "clerk" ? openClerk() : openBin(bins.find(b => b.id === u.id)), crate: () => openCrate(u.id), player: () => document.body.dataset.view == "room" && toPlayer(), stack: () => openDrawer("stack"), tape: toTapes, switch: lights, sign: rename, window: () => document.body.dataset.view == "window" ? (weather(!isRain), sound.click()) : lookOut(), store: () => openDrawer("crates"), incense, lava, cat: pet, couch: sit, machine: () => document.body.dataset.view == "machine" ? curios.turn() : toMachine(), door: () => toDen(), rack: toRack, mag: toMags, zine: () => { if (document.body.dataset.view == "room") return toRack(); const z = zines.find(z => z.id === u.id); z ? readZine(z) : toMaker(); }, flyer: friend, bell: ringBell, gold: () => say("The fourth pressing. Version 1.3, \u201cThe Flip Side,\u201d December 2026."), record: () => u.id === dig.at ? pullOut() : flip(u.id - dig.at), tab: () => flip(u.id - dig.at), held: () => held?.sides && playRec(held), disc: () => {
   if (document.body.dataset.view == "pull") return held?.sides && playRec(held); const t = player.track; if (!t || !(u.frac >= 0 && u.frac <= 1)) return; const s = t.rec.sides[sideOf(t.rec, t)], tot = s.reduce((a, x) => a + (x.seconds || 200), 0); let at = 0; for (const x of s) { at += (x.seconds || 200) / tot; if (u.frac <= at) return jump(x); } } }[u.type]; f?.(); };
-const tipFor = u => ({ bin: () => u.id == "clerk" ? "Clerk's pulls" : bins.find(b => b.id === u.id)?.name, crate: () => store.crates.find(c => c.id === u.id)?.name, player: () => document.body.dataset.view == "room" ? "Turntable" : "", stack: () => "My stack", tape: () => "Mixtapes", switch: () => isNight ? "Lights on" : "Night mode", sign: () => "Rename the shop", window: () => document.body.dataset.view == "room" ? "Look outside" : isRain ? "Clear skies" : "Make it rain", store: () => u.id == 1 ? "A crate you put away" : `${u.id} crates you put away`, cat: () => "Pet Reverb", clock: () => new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), rack: () => "Zines", zine: () => document.body.dataset.view == "room" ? "Zines" : zines.find(z => z.id === u.id)?.title || "Make a zine", lava: () => "Change the lamp color", bell: () => "Ring the bell", gold: () => "Third pressing, version 1.2", flyer: () => `Dig through ${FRIEND.name}'s records`, incense: () => isLit ? "Put out the incense" : "Light the incense", record: () => u.id !== dig?.at && dig?.recs[u.id] ? line(dig.recs[u.id]) : "", tab: () => "", held: () => "Play it", disc: () => document.body.dataset.view == "pull" ? "Play it" : "Drop the needle here" })[u.type]?.();
+const tipFor = u => ({ bin: () => u.id == "clerk" ? "Clerk's pulls" : bins.find(b => b.id === u.id)?.name, crate: () => store.crates.find(c => c.id === u.id)?.name, player: () => document.body.dataset.view == "room" ? "Turntable" : "", stack: () => "My stack", tape: () => "Mixtapes", switch: () => isNight ? "Lights on" : "Night mode", sign: () => "Rename the shop", window: () => document.body.dataset.view != "window" ? "Look outside" : isRain ? "Clear skies" : "Make it rain", store: () => u.id == 1 ? "A crate you put away" : `${u.id} crates you put away`, cat: () => "Pet Reverb", couch: () => "Sit down", machine: () => document.body.dataset.view == "machine" ? curios.tip() : "The curio machine", door: () => "The back room", clock: () => new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), rack: () => "Zines", mag: () => "Read a zine", zine: () => document.body.dataset.view == "room" ? "Zines" : zines.find(z => z.id === u.id)?.title || "Make a zine", lava: () => "Change the lamp color", bell: () => "Ring the bell", gold: () => "Fourth pressing, version 1.3", flyer: () => `Dig through ${FRIEND.name}'s records`, incense: () => isLit ? "Put out the incense" : "Light the incense", record: () => u.id !== dig?.at && dig?.recs[u.id] ? line(dig.recs[u.id]) : "", tab: () => "", held: () => "Play it", disc: () => document.body.dataset.view == "pull" ? "Play it" : "Drop the needle here" })[u.type]?.();
 (async () => {
   try {
     shop = window.shop = await createShop({ canvas, art, shopName: local("shopName", DEFAULT), night: isNight, low: new URLSearchParams(location.search).has("low"), on: { tap: onTap, frame: onFrame, hover: (u, e) => { const t = u && $("loading").style.opacity === "0" && tipFor(u); $("tip").hidden = !t; if (t) { $("tip").textContent = t; $("tip").style.left = Math.min(e.clientX, innerWidth - 200) + "px"; $("tip").style.top = Math.min(e.clientY, innerHeight - 60) + "px"; } } } });
   } catch (e) { console.error(e); $("loading").textContent = "The shop needs 3D graphics (WebGL), and this browser has them turned off. Try Chrome or Safari."; return; }
   document.title = local("shopName", DEFAULT); shop.street.onEvent = spotted; shop.street.onPass = (kind, secs, dir, wet) => traffic(kind, secs, dir, wet, document.body.dataset.view == "window" ? 1 : .5);
-  let shelf; try { [shelf] = await Promise.all([api.bins(), store.load(), tapeStore.load()]); } catch (e) { $("loading").textContent = e.message; return; }
-  takeBins(shelf); refresh(); stock(); catIn(); shop.setTapes(tapeStore.items, tapes.loaded); lavaIs(local("lava", null)); if (!isLit) shop.incense(false); if (isRain) weather(true); setStack(stack); drawSide(); player.onChange(); $("loading").style.opacity = 0; $("shop").focus({ preventScroll: true }); if (!local("toured", 0)) tour.start();
+  let shelf; try { [shelf] = await Promise.all([api.bins(), store.load(), tapeStore.load(), prizeStore.load().catch(() => {})]); } catch (e) { $("loading").textContent = e.message; return; }
+  takeBins(shelf); refresh(); stock(); catIn(); shop.setTapes(tapeStore.items, tapes.loaded); lavaIs(local("lava", null)); paints.dress(); curios.dish(); if (!isLit) shop.incense(false); if (isRain) weather(true); setStack(stack); drawSide(); player.onChange(); $("loading").style.opacity = 0; $("shop").focus({ preventScroll: true }); if (!local("toured", 0)) tour.start(); else if (local("howTokens", 0) < HOWS) tour.start([...NEWS, ...HOW], { first: "Flip it over", skip: "Skip", last: "Got it" });
 })();
 
 /* ---------- updates (only the installed Mac and Windows apps ever offer one) ---------- */

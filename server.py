@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("CRATE_DIGGER_DATA") or Path.home() / ".crate-digger")   # outside the app, so updates keep it
 CRATES = DATA / "crates.json"
 TAPES = DATA / "tapes.json"
+PRIZES = DATA / "prizes.json"                               # what the curio machine has given you, and the tokens in the dish
 MY_BINS = DATA / "bins.json"
 MY_ZINES = DATA / "zines"                                 # the ones you make; the shop's own are in static/zines
 STARTER = json.loads((ROOT / "bins.json").read_text("utf-8"))
@@ -497,6 +498,28 @@ def save_crates(body):
             return None, now
         new = {"version": now["version"] + 1, "crates": crates}
         write_json(CRATES, new)
+        return new, new
+
+
+# ---------- the curio machine ----------
+DISH = 3                                            # the most tokens the dish can hold
+
+
+def load_prizes():
+    return json.loads(PRIZES.read_text("utf-8")) if PRIZES.exists() else {"version": 0, "prizes": {"found": [], "tokens": 0}}     # the first one is on the house: machine.js drops it in after the tour
+
+
+def save_prizes(body):
+    p = body.get("prizes")
+    found, tokens = (p.get("found"), p.get("tokens")) if isinstance(p, dict) else (None, None)
+    if not isinstance(found, list) or len(found) > 2000 or not all(isinstance(f, str) and re.fullmatch(r"[a-z0-9-]{1,40}", f) for f in found) or type(tokens) is not int:
+        raise Problem("That didn't look like a set of prizes, so nothing was saved.")
+    with SAVE:
+        now = load_prizes()
+        if body.get("version") != now["version"]:
+            return None, now
+        new = {"version": now["version"] + 1, "prizes": {"found": list(dict.fromkeys(found)), "tokens": max(0, min(DISH, tokens))}}
+        write_json(PRIZES, new)
         return new, new
 
 
@@ -1202,6 +1225,8 @@ class Handler(SimpleHTTPRequestHandler):
             if not f:
                 return self.reply({"error": "No such page."}, 404)
             self.send(f.read_bytes(), self.extensions_map[f.suffix.lower()])
+        elif p == "/api/prizes":
+            self.reply(load_prizes())
         elif p == "/api/tapes":
             self.reply(load_tapes())
         elif p == "/api/crates":
@@ -1244,7 +1269,7 @@ class Handler(SimpleHTTPRequestHandler):
         if origin and urllib.parse.urlparse(origin).netloc != self.headers.get("Host"):
             return self.reply({"error": "This can only be changed from the app itself."}, 403)
         zine = re.fullmatch(r"/api/zine/([a-z]+)", self.path)
-        if not zine and self.path not in ("/api/crates", "/api/tapes", "/api/tape/add", "/api/tape/card", "/api/bins", "/api/update", "/api/share") or "application/json" not in self.headers.get("Content-Type", ""):
+        if not zine and self.path not in ("/api/crates", "/api/tapes", "/api/prizes", "/api/tape/add", "/api/tape/card", "/api/bins", "/api/update", "/api/share") or "application/json" not in self.headers.get("Content-Type", ""):
             return self.reply({"error": "No such address."}, 404)
         if self.path == "/api/update":
             return self.update()
@@ -1265,7 +1290,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(card_in(body))
         if self.path == "/api/bins":
             return self.reply(save_bins(body))
-        saved, current = (save_tapes if self.path == "/api/tapes" else save_crates)(body)
+        saved, current = {"/api/tapes": save_tapes, "/api/prizes": save_prizes}.get(self.path, save_crates)(body)
         self.reply(saved or current, 200 if saved else 409)
 
 
@@ -1310,7 +1335,7 @@ def check():
 
 
 def main(argv=None, started=None):
-    global MUSIC, CRATES, TAPES, MY_BINS, MY_ZINES, LAN
+    global MUSIC, CRATES, TAPES, PRIZES, MY_BINS, MY_ZINES, LAN
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=8733)
     for flag in ("--lan", "--demo", "--check"):
@@ -1322,7 +1347,7 @@ def main(argv=None, started=None):
             stream.reconfigure(errors="replace")
     MUSIC = Demo() if args.demo else YouTubeMusic()
     if args.demo:
-        CRATES, TAPES, MY_BINS, MY_ZINES = DATA / "demo-crates.json", DATA / "demo-tapes.json", DATA / "demo-bins.json", DATA / "demo-zines"
+        CRATES, TAPES, PRIZES, MY_BINS, MY_ZINES = DATA / "demo-crates.json", DATA / "demo-tapes.json", DATA / "demo-prizes.json", DATA / "demo-bins.json", DATA / "demo-zines"
     else:
         bring_crates_along()
     if args.check:
