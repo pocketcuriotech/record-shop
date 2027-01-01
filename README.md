@@ -19,7 +19,7 @@ Installed apps check `version.txt` here and offer new versions inside the shop.
 Press "Turn around" and there's another half of the shop.
 
 - **The couch.** Click it to sit down and look out at the shop. The zine on the coffee table opens the zines from there.
-- **The curio machine.** It takes tokens, and what comes out is a surprise: colors for the shop, curios and tarot decks. You never get the same prize twice. The first token is free. After that you get one for every 45 minutes of music you listen to, and a bonus for hearing a whole album or mixtape. The dish holds three.
+- **The curio machine.** It takes tokens, and what comes out is a surprise: colors for the shop, curios and tarot decks. You never get the same prize twice. The first token is free. After that you get one for every 30 minutes of music you listen to, and a bonus for hearing a whole album or mixtape. The dish holds three.
 - **The back room.** Step through the beads to find your curios on the old library shelves. Click one to see what it does, or its label to read about it. The tarot table is in the nook.
 - **Shop colors.** The paint bucket changes the color of the record player, TV, tape player, curio machine, carpet and couch.
 

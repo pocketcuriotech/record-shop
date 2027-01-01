@@ -132,6 +132,8 @@ const FLYERS = (() => {
   const STOCK = { 0: "#f4e04e", 5: "#a5e08c", 6: "#f49cbf", 10: "#f6b061", 14: "#9bd3ea", 17: "#f49cbf", 21: "#a5e08c", 24: "#f4e04e", 29: "#f6b061", 31: "#f4e04e" }, TABS = { "DRUMMER WANTED": "555-0119", "LOST CAT": "555-0142", "THEREMIN LESSONS": "555-0177", "FREE COUCH": "555-0163" };
   const WHEN = ["fri  8pm  the rec room", "sat nite  9ish", "thurs!! all ages", "behind the laundromat", "fri 13th  $3 at the door", "w/ very special guests", "sunday 2pm  bring a chair", "one set. no encore.", "basement on 4th st", "sat  doors 7  loud at 8"], SCRAWL = ["ALL AGES!", "FREE!!", "TONITE", "$3", "LOUD", "be there", "last one ever?", "1 nite only", "byo earplugs", "new songs!"];
   const lum = f => { const n = parseInt(f.length == 4 ? f.slice(1).replace(/./g, "$&$&") : f.slice(1), 16); return ((n >> 16) * .3 + (n >> 8 & 255) * .59 + (n & 255) * .11) / 255; };
+  // the copier's wobble and dots, worked out once: taking these sines for every dot of every flyer was a big part of opening the shop
+  const wave = f => Float64Array.from({ length: 640 }, (_, n) => f(n)), sy1 = wave(n => Math.sin(n * .21) * .9), cy1 = wave(n => Math.cos(n * .21) * .9), sx1 = wave(n => Math.sin(n * .05)), cx1 = wave(n => Math.cos(n * .05)), sx2 = wave(n => Math.sin(n * .19) * .9), cx2 = wave(n => Math.cos(n * .19) * .9), sy2 = wave(n => Math.sin(n * .06)), cy2 = wave(n => Math.cos(n * .06)), dot = wave(n => Math.cos(n * Math.SQRT1_2 * Math.PI / 2.9));
   return list.map(([title, sub, bg0, ink0, accent, font, art], i) => {
     let sd = i * 7919 + 17; const rnd = () => (sd = (sd * 16807 + 11) % 2147483647) / 2147483647, rv = (a, z) => a + rnd() * (z - a), dark = lum(bg0) < .42, bg = dark ? "#0c0c0c" : "#fff", ink = dark ? "#fff" : "#0c0c0c", tel = TABS[title], style = tel ? 0 : i % 5, low = !tel && i % 3 == 1, k = 1.6, W = 480, H = 640;
     const src = canvasOf(W, H, ctx => {
@@ -156,11 +158,11 @@ const FLYERS = (() => {
     });
     const gone = tel ? [[4], [1, 6], [2, 3, 7], []][i % 4] : [];
     return paper(tex(W, H, (o, w, h) => {
-      const A = src.getContext("2d").getImageData(0, 0, w, h).data, out = o.createImageData(w, h), D = out.data, st = STOCK[i] || ["#f2efe6", "#e9e7df", "#f0ebdc"][i % 3], sn = parseInt(st.slice(1), 16), P = [sn >> 16, sn >> 8 & 255, sn & 255], p1 = rv(0, 6), p2 = rv(0, 6), streak = rv(.1, .9) * w, side = i % 2 ? 0 : w, wear = rv(.02, .09), S1 = Math.SQRT1_2 * Math.PI / 2.9;
+      const A = src.getContext("2d").getImageData(0, 0, w, h).data, out = o.createImageData(w, h), D = out.data, st = STOCK[i] || ["#f2efe6", "#e9e7df", "#f0ebdc"][i % 3], sn = parseInt(st.slice(1), 16), P = [sn >> 16, sn >> 8 & 255, sn & 255], p1 = rv(0, 6), p2 = rv(0, 6), streak = rv(.1, .9) * w, side = i % 2 ? 0 : w, wear = rv(.02, .09), bendX = wave(n => Math.sin(n * .055 + p1) * 1.5), bendY = wave(n => Math.sin(n * .047 + p2) * 1.6), wornX = wave(n => Math.sin(n * .02 + p1)), wornY = wave(n => Math.sin(n * .017 + p2));
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        const X = Math.max(0, Math.min(w - 1, Math.round(x + Math.sin(y * .055 + p1) * 1.5 + Math.sin(y * .21 + x * .05) * .9))), Y = Math.max(0, Math.min(h - 1, Math.round(y + Math.sin(x * .047 + p2) * 1.6 + Math.sin(x * .19 + y * .06) * .9))), q = (Y * w + X) * 4; let v = (A[q] * .3 + A[q + 1] * .59 + A[q + 2] * .11) / 255; const no = Math.random();
+        const X = Math.max(0, Math.min(w - 1, Math.round(x + bendX[y] + sy1[y] * cx1[x] + cy1[y] * sx1[x]))), Y = Math.max(0, Math.min(h - 1, Math.round(y + bendY[x] + sx2[x] * cy2[y] + cx2[x] * sy2[y]))), q = (Y * w + X) * 4; let v = (A[q] * .3 + A[q + 1] * .59 + A[q + 2] * .11) / 255; const no = Math.random();
         const edge = Math.abs(x - side); if (edge < 13) v -= (1 - edge / 13) * .55 * (.6 + .4 * Math.sin(y * .03 + p1)); if (Math.abs(x - streak) < 1.1 && Math.sin(y * .02 + p2) > -.2) v -= .3;
-        let t; if (v > .86) t = no < .0035 ? .75 : 0; else if (v < .2) t = 1 - (no < wear * (1.2 + Math.sin(x * .02 + p1) + Math.sin(y * .017 + p2)) ? .8 : 0); else t = .5 + .5 * (Math.cos((x + y) * S1) + Math.cos((x - y) * S1)) / 2 + (no - .5) * .3 > v ? .92 : 0;
+        let t; if (v > .86) t = no < .0035 ? .75 : 0; else if (v < .2) t = 1 - (no < wear * (1.2 + wornX[x] + wornY[y]) ? .8 : 0); else t = .5 + .5 * dot[x] * dot[y] + (no - .5) * .3 > v ? .92 : 0;
         const e = (y * w + x) * 4; for (let c = 0; c < 3; c++) D[e + c] = P[c] * (1 - t) + (24 + c) * t; D[e + 3] = 255;
       }
       o.putImageData(out, 0, 0); o.fillStyle = "rgba(60,50,30,.13)"; if (i % 3 == 0) o.fillRect(0, h / 2 - 1, w, 2); if (i % 6 == 0) o.fillRect(w / 2 - 1, 0, 2, h);
@@ -410,7 +412,7 @@ function tvClock(left) { const n = left === null ? 0 : Math.ceil(left), h = Math
 
 rbox(1.75, 1.42, 1.2, .09, DYE.tv, 0, 1.03, 0, TV); rbox(1.2, 1, .7, .12, DYE.tv, 0, 1.01, -.75, TV);
 const SW = 1.36, SH = 1.02, idle = new T.MeshBasicMaterial({ map: tex(400, 300, (g, w, h) => { ["#c9c9c9", "#c7c12f", "#35bfc0", "#35bf3a", "#bd3abf", "#bd2f2c", "#2f35bd"].forEach((c, i) => { g.fillStyle = c; g.fillRect(i * w / 7, 0, w / 7 + 1, h * .72); }); g.fillStyle = "#111"; g.fillRect(0, h * .72, w, h); g.fillStyle = "#f4f1e6"; g.font = "30px Anton"; g.textAlign = "center"; g.fillText("PUT A RECORD ON", w / 2, h * .9); g.fillStyle = "rgba(0,0,0,.2)"; for (let y = 0; y < h; y += 4) g.fillRect(0, y, w, 1.5); }) });
-const screen = plane(SW, SH, idle, -.12, 1.07, .612, 0, 0, TV), dark = new T.MeshBasicMaterial({ color: "#34406e" }); rbox(SW + .1, SH + .1, .04, .04, M("#141414", .3), -.12, 1.07, .585, TV);
+const screen = plane(SW, SH, idle, -.12, 1.07, .612, 0, 0, TV), tvArt = canvasOf(400, 300, () => {}), dark = new T.MeshBasicMaterial({ map: texOf(tvArt) }); rbox(SW + .1, SH + .1, .04, .04, M("#141414", .3), -.12, 1.07, .585, TV);
 for (let i = 0; i < 3; i++) cyl(.05, .05, .04, M("#6a5f4a", .4), .72, 1.4 - i * .2, .61, TV).rotation.x = HALF; for (const a of [-1, 1]) cyl(.012, .012, 1.1, M("#ddd", .2, { metalness: 1 }), a * .38, 2.2, -.1, TV).rotation.z = -a * .5; hit(TV, "player");
 const tvL = new T.PointLight("#ff8fb0", .6, 6); tvL.position.set(0, 1, 1.4); TV.add(tvL);
 // the gold record: the shop's first pressing, framed
@@ -644,14 +646,21 @@ async function playRecord(r, onSide = 0, stay = false) {       // sleeve and dis
 async function flipTo(n) { if (!plate || side === n) return; side = n; armUp = 1; armTo = REST; const d = plate, y = d.position.y, a = d.rotation.x, me = job; await tween(.3, () => {}); await tween(.8, k => { d.position.y = y + Math.sin(k * Math.PI) * .75; d.rotation.x = lerp(a, a + Math.PI, k); }); if (me === job) { d.rotation.x = n ? Math.PI : 0; d.position.y = .384; } }
 const needle = frac => { armTo = frac === null ? REST : armAt(lerp(OUT, IN, Math.min(1, Math.max(0, frac)))); armUp = frac === null ? 1 : 0; wake(); };
 const spinning = v => { spinTo = v ? 3.49 : 0; led.material.color.set(v ? "#ff4a2a" : "#3a0f08"); wake(); };
-const tvOn = v => { screen.material = v ? dark : idle; tvL.intensity = v ? 1.2 : .6; wake(); };
+// The glass itself shows the record's cover, for whenever the video isn't on it: while you walk about, and while the video floats.
+let onAir = null;
+function air(cover) {
+  if (cover === onAir) return; onAir = cover; const g = tvArt.getContext("2d"), lines = () => { g.fillStyle = "rgba(5,8,24,.22)"; g.fillRect(0, 0, 400, 300); g.fillStyle = "rgba(0,0,0,.25)"; for (let y = 0; y < 300; y += 4) g.fillRect(0, y, 400, 1.5); dark.map.needsUpdate = true; wake(); };
+  const sky = g.createLinearGradient(0, 0, 0, 300); sky.addColorStop(0, "#3b2a78"); sky.addColorStop(1, "#c2476e"); g.fillStyle = sky; g.fillRect(0, 0, 400, 300); lines(); if (!cover) return;
+  const i = new Image(); i.onload = () => { if (cover !== onAir) return; const w = i.naturalWidth, h = i.naturalHeight, k = Math.max(400 / w, 300 / h); g.drawImage(i, 200 - w * k / 2, 150 - h * k / 2, w * k, h * k); lines(); }; i.src = art(cover);
+}
+const tvOn = (v, cover = "") => { if (v) air(cover); screen.material = v ? dark : idle; tvL.intensity = v ? 1.2 : .6; wake(); };
 function takeOff() { needle(null); spinning(false); if (!plate) return; job++; const d = plate, o = onPlate; plate = onPlate = null; const p = d.position.y; tween(.4, k => { d.position.y = p + k * 1.4; d.scale.setScalar(1.001 - k); o.g.scale.setScalar(.96 * (1.001 - k)); }).then(() => { dropDisc(d); S.remove(o.g); }); }
 
 /* ---------- drawing ---------- */
 const rt = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 4 }), comp = new EffectComposer(ren, rt), ao = new GTAOPass(S, cam, 4, 4), bloom = new UnrealBloomPass(new T.Vector2(4, 4), .22, .6, .92);
 ao.updateGtaoMaterial({ radius: .45, distanceExponent: 1.4, thickness: 1, scale: 1.25, samples: 16 }); comp.addPass(new RenderPass(S, cam)); comp.addPass(ao); comp.addPass(bloom); comp.addPass(new OutputPass());
 let dpr = Math.min(devicePixelRatio, 1.75), awake = 0, shadows = true, last = 0, running = false, slow = 0, frames = 0; if (low) { ao.enabled = false; dpr = 1; }
-function wake(sh) { awake = Math.max(awake, performance.now() + 500); if (sh) shadows = true; if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } }
+function wake(sh) { awake = Math.max(awake, performance.now() + 500); if (sh) shadows = true; if (!running && open) { running = true; last = performance.now(); requestAnimationFrame(frame); } }
 function size() { const w = innerWidth, h = innerHeight; ren.setPixelRatio(dpr); ren.setSize(w, h, false); comp.setPixelRatio(dpr); comp.setSize(w, h); cam.aspect = w / h; wake(true); } addEventListener("resize", size);
 const q0 = new T.Vector3();
 let tvOnly = false;      // true: the video stays on the TV wherever you are
@@ -667,6 +676,14 @@ function aim(amt, dt) {
   if (pin) { turnQ.copy(cam.quaternion).invert(); leanV.set(x, y, 0).applyQuaternion(turnQ); screen.getWorldPosition(glassP).sub(cam.position).applyQuaternion(turnQ); screen.getWorldDirection(glassN).applyQuaternion(turnQ); const d = glassN.dot(glassP), k = d < -1 ? pin / d : 0, n = glassN, v = leanV;
     bend.set(1 + v.x * n.x * k, v.x * n.y * k, v.x * n.z * k, 0, v.y * n.x * k, 1 + v.y * n.y * k, v.y * n.z * k, 0, v.z * n.x * k, v.z * n.y * k, 1 + v.z * n.z * k, 0, 0, 0, 0, 1); cam.projectionMatrix.multiply(bend); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); }
   cam.updateMatrixWorld(); pinned = !moving && pin == to ? c : null; return pin + lean != was;
+}
+// Opening up: the graphics card has to prepare a program for every kind of surface. Asked for one by one while drawing, each
+// one holds up the whole window; asked for all at once, they're made side by side and the page stays awake. Then one real frame.
+let open = false;
+async function unlock() {
+  const wait = (p, ms) => Promise.race([p, new Promise(q => setTimeout(q, ms))]), was = ren.getRenderTarget();
+  try { ren.setRenderTarget(comp.readBuffer); const made = ren.compileAsync(S, cam); ren.setRenderTarget(was); await wait(made, 30000); } catch (e) { console.warn(e); ren.setRenderTarget(was); }
+  open = true; wake(true); await wait(new Promise(q => requestAnimationFrame(() => requestAnimationFrame(q))), 1500);
 }
 let resting = false;      // true while something covers the whole room
 const inShop = () => view == "room" || view == "sit";      // looking out over the whole shop
@@ -858,7 +875,7 @@ function outlook() {
 }
 // be somewhere at once, without the walk
 function stand(v) { going++; view = v; const [p, t, f] = shot(v); CAM.p.set(...p); CAM.t.set(...t); CAM.f = f; wake(true); }
-return { machine, outlook, stand, brush: () => brush(), paint, look: what => { facing = what; return goto("paint"); }, tvClock, setTapes, tapeOn, tapeSide, get tapeUp() { return sideUp; }, setCat, sees, get cat() { return reverb; }, setZines, zineBox, zineOut, rest: v => { resting = v; wake(!v); }, setBins, setCrates, setWall, setStack, setName, openDig, closeDig, moveDig, hold, reveal, letGo, playRecord, flipTo, needle, spinning, tvOn, takeOff, onlyTv: v => { tvOnly = v; wake(); }, ring, menuBox, menuUp: v => { menu.visible = v; wake(); }, goto, tap, settle, wake,
+return { unlock, machine, outlook, stand, brush: () => brush(), paint, look: what => { facing = what; return goto("paint"); }, tvClock, setTapes, tapeOn, tapeSide, get tapeUp() { return sideUp; }, setCat, sees, get cat() { return reverb; }, setZines, zineBox, zineOut, rest: v => { resting = v; wake(!v); }, setBins, setCrates, setWall, setStack, setName, openDig, closeDig, moveDig, hold, reveal, letGo, playRecord, flipTo, needle, spinning, tvOn, takeOff, onlyTv: v => { tvOnly = v; wake(); }, ring, menuBox, menuUp: v => { menu.visible = v; wake(); }, goto, tap, settle, wake,
   night: v => { const a = mood; return tween(.7, k => light(k < .15 ? a : k < .25 ? 1 - a : k < .4 ? a : lerp(a, v ? 1 : 0, (k - .4) / .6)), k => k); },
   lava: v => { lavaPick = v; light(mood); }, rain: v => { raining = v; if (!v) flashAt = -1e9; paintWindow(performance.now(), 0, view == "window"); wake(); }, street, flash: () => { flashAt = performance.now(); wake(); }, incense: v => { burning = v; ember.visible = v; tween(v ? 1.2 : .6, k => smokeM.uniforms.amt.value = v ? k : 1 - k); }, hasSlot: id => slots.has(id), get view() { return view; }, get side() { return side; }, get stickers() { return S.children.flatMap(b => b.children?.filter(c => c.material === stickM).map(c => stickG.indexOf(c.geometry)) || []); }, get flyers() { return FLYERS.map(f => S.children.filter(o => o.material === f).length); }, spot: (what, id) => { const s = slots.get(id) || digging?.slot, B = new T.Box3(); if (what == "bin" && s) B.set(new T.Vector3(s.x - .7, s.y - 1.5, s.z - 1.2), new T.Vector3(s.x + .7, s.y + 1.15, s.z + 1.25)); else if (what == "dig" && s) B.set(new T.Vector3(s.x - .62, s.y, s.z + s.dz - .5), new T.Vector3(s.x + .62, s.y + 1.25, s.z + s.dz + .3)); else if (what == "player") B.set(new T.Vector3(5.92, 2.14, .82), new T.Vector3(7.95, 2.5, 2.25)); else if (what == "bell") B.setFromObject(bell).expandByScalar(.06); else if (what == "tape") B.setFromObject(walk).expandByScalar(.05); else if (what == "machine" && view == "back" && !moving) B.set(new T.Vector3(.65, .25, BACKZ - 1.5), new T.Vector3(2.95, 4.95, BACKZ - .2)); else return null;
     let l = 1e9, t = 1e9, r = -1e9, b = -1e9; if (what == "player") for (const [X, Y] of corners() || []) { l = Math.min(l, X - 14); r = Math.max(r, X + 40); t = Math.min(t, Y - 24); } for (let i = 0; i < 8; i++) { const v = new T.Vector3(i & 1 ? B.max.x : B.min.x, i & 2 ? B.max.y : B.min.y, i & 4 ? B.max.z : B.min.z).project(cam); if (v.z > 1) return null; const X = (v.x + 1) / 2 * innerWidth, Y = (1 - v.y) / 2 * innerHeight; l = Math.min(l, X); r = Math.max(r, X); t = Math.min(t, Y); b = Math.max(b, Y); } return { left: l, top: t, width: r - l, height: b - t }; }, at: (x, y) => under({ clientX: x, clientY: y })?.type, get bellAt() { const p = bell.getWorldPosition(new T.Vector3()); p.y += .15; p.project(cam); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; }, get gap() { const v = p => (p.project(cam).x + 1) / 2 * innerWidth; onPlate.g.updateMatrixWorld(); return Math.min(...corners().map(c => c[0])) - Math.max(...[0, 1].map(y => v(onPlate.g.localToWorld(new T.Vector3(.5, y, 0))))); }, get plateRec() { return onPlate?.rec; }, get heldRec() { return held?.rec; } };

@@ -35,7 +35,7 @@ export function createListener({ player, onWhole, onHeard = () => {}, now = () =
 }
 
 // The meter that listening fills. It's kept between visits, and stands still while the dish is full.
-export const SPELL = 45 * 60;
+export const SPELL = 30 * 60;
 export function createMeter({ get, set, full, onFull }) { return s => { if (full()) return; const t = get() + s; set(t >= SPELL ? t - SPELL : t); if (t >= SPELL) onFull(); }; }
 
 export function createMachine({ $, el, btn, sound, say, prizes, getShop, toPaint, toShelf, curios, player, local, keepLocal }) {
@@ -46,7 +46,7 @@ export function createMachine({ $, el, btn, sound, say, prizes, getShop, toPaint
   function rest() {
     const n = have(), done = !left(found()).length;
     card(el("h2", { textContent: done ? "Empty for now" : n ? "Turn the crank" : "The dish is empty" }), p(`${n} of ${DISH} tokens`, "no"),
-      p(done ? "Nothing but gumball dust in there. Check back another time." : n ? "Click the machine to spend a token. You never get the same prize twice." : "Every 45 minutes of music you listen to drops a token in the dish, whatever you play. Hear a whole album or mixtape and you get a bonus token."),
+      p(done ? "Nothing but gumball dust in there. Check back another time." : n ? "Click the machine to spend a token. You never get the same prize twice." : "Every 30 minutes of music you listen to drops a token in the dish, whatever you play. Hear a whole album or mixtape and you get a bonus token."),
       ...(n < DISH && !done ? [p(toGo(), "no")] : []),
       ...(n >= DISH && !done ? [p("The dish is full, so spend one before you earn more.")] : []));
   }
@@ -65,7 +65,7 @@ export function createMachine({ $, el, btn, sound, say, prizes, getShop, toPaint
   const earn = async why => {
     if (full()) return; const n = await change(x => x.tokens < DISH ? ++x.tokens : 0); if (!n) return;
     sound.click(); say(why + (n >= DISH ? "A token dropped in the dish, and now it's full. The curio machine is behind you." : "A token dropped in the dish. The curio machine is behind you.")); if (document.body.dataset.view == "machine" && !busy && $("mach").querySelector(".test")) rest();
-  }, ears = createListener({ player, onWhole: () => earn("You heard the whole thing, so here's a bonus. "), onHeard: createMeter({ get: () => local("music", 0), set: t => keepLocal("music", t), full, onFull: () => earn("That's 45 minutes of music. ") }) });
+  }, ears = createListener({ player, onWhole: () => earn("You heard the whole thing, so here's a bonus. "), onHeard: createMeter({ get: () => local("music", 0), set: t => keepLocal("music", t), full, onFull: () => earn("That's 30 minutes of music. ") }) });
   setInterval(ears.look, 500);
   // the one on the house: it lands when the tour (or the news about it) is over, once
   const gift = async () => {

@@ -144,7 +144,7 @@ player.onChange = () => {
   const t = player.track; onTable = t && !t.rec.tape ? t.rec.id : null; if (onTable !== shown) showStack(); document.querySelectorAll("[data-do=toggle]").forEach(b => b.textContent = player.playing ? "Pause" : "Play"); document.querySelectorAll("[data-do=prev]").forEach(b => b.disabled = !(player.at > 0)); document.querySelectorAll("[data-do=next]").forEach(b => b.disabled = player.at >= player.list.length - 1);
   if (t?.rec.tape !== inDeck) { inDeck = t?.rec.tape; shop.setTapes(tapeStore.items, tapes.loaded); }
   if (t) { if (t.rec.tape) { if (shop.plateRec) restTable(); shop.tapeSide(sideOf(t.rec, t), sound.tape); } else if (shop.plateRec?.id !== t.rec.id) land(t.rec, sideOf(t.rec, t), document.body.dataset.view != "play"); $("dockNow").textContent = [t.title, t.artist].filter(Boolean).join(" by "); }
-  $("screen").hidden = !t; shop.tvOn(!!t); shop.spinning(!!t && player.playing && !t.rec.tape); shop.tapeOn(!!t?.rec.tape && player.playing); roll(t); drawSide(t); dockUpdate(); track(); tapes.draw();
+  $("screen").hidden = !t; shop.tvOn(!!t, t?.cover || t?.rec.cover); shop.spinning(!!t && player.playing && !t.rec.tape); shop.tapeOn(!!t?.rec.tape && player.playing); roll(t); drawSide(t); dockUpdate(); track(); tapes.draw();
 };
 function sideTime(t) { const s = t.rec.sides[sideOf(t.rec, t)], len = x => x.id === t.id ? player.length() || 200 : x.seconds || 200; let before = 0; for (const x of s) { if (x.id === t.id) break; before += len(x); } return (before + Math.min(player.position(), len(t))) / s.reduce((a, x) => a + len(x), 0); }
 function track() {
@@ -200,6 +200,8 @@ $("shareClose").onclick = () => $("share").close(); $("share").onclose = () => {
 $("shareBtn").onclick = () => { const t = player.track; if (t) shareRecord(t.rec.tape ? { id: t.id, source: t.source, artist: t.artist, title: t.album, cover: t.cover, link: t.link } : t.rec, t); };
 
 /* ---------- the TV: the video is pinned to the 3D screen, or docked while you wander ---------- */
+// While the view is moving, the video waits where it was, all but invisible. Sent off the edge of the window instead, the Mac
+// app stops drawing it, and it can come back as a blank grey screen.
 let docked = true, tvAt = "", small = local("onTv", false);      // small: the floating video is put away and plays on the shop's TV
 
 function warp(p) {                       // maps the 480x360 player onto four screen corners
@@ -208,9 +210,10 @@ function warp(p) {                       // maps the 480x360 player onto four sc
 }
 function dockUpdate() {
   if (!shop) return; const show = !!player.track && document.body.dataset.view != "play"; $("dock").hidden = !show; $("dock").classList.toggle("mini", small); $("dockMin").textContent = small ? "Show video" : "Minimize"; $("dockWhere").textContent = small ? "On the TV" : "Now playing"; $("screen").classList.toggle("far", small && show); shop.onlyTv(small); if (!player.track) return;
-  if (docked && small) $("screen").style.transform = "translate(-9999px)"; else if (docked) { const b = $("dockTv").getBoundingClientRect(); $("screen").style.transform = b.width ? `translate(${b.left}px,${b.top}px) scale(${b.width / 480},${b.height / 360})` : "translate(-9999px)"; }
+  const b = $("dockTv").getBoundingClientRect(), away = docked && (small || !b.width); $("screen").classList.toggle("away", away);
+  if (away) $("screen").style.transform ||= "translate(-9999px)"; else if (docked) $("screen").style.transform = `translate(${b.left}px,${b.top}px) scale(${b.width / 480},${b.height / 360})`;
 }
-const onFrame = p => { const want = !p; if (want && !docked) { docked = true; dockUpdate(); } if (p) { const t = warp(p); if (docked && !still()) $("screen").animate([{ opacity: 0 }, { opacity: 1 }], 220); if (docked || t != tvAt) $("screen").style.transform = tvAt = t; docked = false; } };
+const onFrame = p => { const want = !p; if (want && !docked) { docked = true; dockUpdate(); } if (p) { const t = warp(p); if (docked) { $("screen").classList.remove("away"); if (!small && !still()) $("screen").animate([{ opacity: 0 }, { opacity: 1 }], 220); } if (docked || t != tvAt) $("screen").style.transform = tvAt = t; docked = false; } };
 addEventListener("resize", dockUpdate); new ResizeObserver(() => { document.body.style.setProperty("--under", $("left").getBoundingClientRect().bottom + "px"); if (docked && !small && !$("dock").hidden) dockUpdate(); }).observe($("left")); $("dockMin").onclick = () => { small = !small; keepLocal("onTv", small); docked = true; dockUpdate(); shop.wake(); };
 
 /* ---------- crates ---------- */
@@ -353,7 +356,7 @@ const plain = () => { gear(false); $("lava").hidden = true; closeDrawer(); putDe
 const inBin = () => { plain(); if (document.body.dataset.view != "dig") { if (held) goBack(); else if (dig?.bin) toDig(); else openBin(byId(floor[Math.min(2, floor.length - 1)])); } };
 const HOWS = 5;      // raise this when these cards change, and everyone sees them once more
 const HOW = [
-  { title: "Music earns tokens", text: "You get a token for every 45 minutes of music you listen to, whatever you play. Hear a whole album or mixtape and you get a bonus token.", go: inRoom, at: () => shop.spot("player") },
+  { title: "Music earns tokens", text: "You get a token for every 30 minutes of music you listen to, whatever you play. Hear a whole album or mixtape and you get a bonus token.", go: inRoom, at: () => shop.spot("player") },
   { title: "Spend them behind you", text: "Press Turn around to find the curio machine, then click it to spend a token. What comes out is a surprise. The dish only holds 3, so use them up.", go: () => { plain(); if (document.body.dataset.view != "back") toBack(); }, at: () => shop.spot("machine") },
   { title: "New: shop colors", text: "The paint bucket is where you change how the shop looks. Colors you win at the machine work on the record player, TV, tape player, carpet, couch and the machine itself.", go: inRoom, at: near("paintBtn") },
 ];
@@ -471,12 +474,14 @@ const onTap = u => { const f = { bin: () => u.id == "clerk" ? openClerk() : open
   if (document.body.dataset.view == "pull") return held?.sides && playRec(held); const t = player.track; if (!t || !(u.frac >= 0 && u.frac <= 1)) return; const s = t.rec.sides[sideOf(t.rec, t)], tot = s.reduce((a, x) => a + (x.seconds || 200), 0); let at = 0; for (const x of s) { at += (x.seconds || 200) / tot; if (u.frac <= at) return jump(x); } } }[u.type]; f?.(); };
 const tipFor = u => ({ bin: () => u.id == "clerk" ? "Clerk's pulls" : bins.find(b => b.id === u.id)?.name, crate: () => store.crates.find(c => c.id === u.id)?.name, player: () => document.body.dataset.view == "room" ? "Turntable" : "", stack: () => "My stack", tape: () => "Mixtapes", switch: () => isNight ? "Lights on" : "Night mode", sign: () => "Rename the shop", window: () => document.body.dataset.view != "window" ? "Look outside" : isRain ? "Clear skies" : "Make it rain", store: () => u.id == 1 ? "A crate you put away" : `${u.id} crates you put away`, cat: () => "Pet Reverb", couch: () => "Sit down", machine: () => document.body.dataset.view == "machine" ? curios.tip() : "The curio machine", door: () => "The back room", clock: () => new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), rack: () => "Zines", mag: () => "Read a zine", zine: () => document.body.dataset.view == "room" ? "Zines" : zines.find(z => z.id === u.id)?.title || "Make a zine", lava: () => "Change the lamp color", bell: () => "Ring the bell", gold: () => "Fourth pressing, version 1.3", flyer: () => `Dig through ${FRIEND.name}'s records`, incense: () => isLit ? "Put out the incense" : "Light the incense", record: () => u.id !== dig?.at && dig?.recs[u.id] ? line(dig.recs[u.id]) : "", tab: () => "", held: () => "Play it", disc: () => document.body.dataset.view == "pull" ? "Play it" : "Drop the needle here" })[u.type]?.();
 (async () => {
+  // the first time, and after an update, this Mac or PC has to prepare the graphics from scratch, so say so if it takes a while
+  const note = setTimeout(() => { $("loading").textContent = "Unlocking the shop... The first time takes the longest."; }, 2500);
   try {
     shop = window.shop = await createShop({ canvas, art, shopName: local("shopName", DEFAULT), night: isNight, low: new URLSearchParams(location.search).has("low"), on: { tap: onTap, frame: onFrame, hover: (u, e) => { const t = u && $("loading").style.opacity === "0" && tipFor(u); $("tip").hidden = !t; if (t) { $("tip").textContent = t; $("tip").style.left = Math.min(e.clientX, innerWidth - 200) + "px"; $("tip").style.top = Math.min(e.clientY, innerHeight - 60) + "px"; } } } });
-  } catch (e) { console.error(e); $("loading").textContent = "The shop needs 3D graphics (WebGL), and this browser has them turned off. Try Chrome or Safari."; return; }
+  } catch (e) { clearTimeout(note); console.error(e); $("loading").textContent = "The shop needs 3D graphics (WebGL), and this browser has them turned off. Try Chrome or Safari."; return; }
   document.title = local("shopName", DEFAULT); shop.street.onEvent = spotted; shop.street.onPass = (kind, secs, dir, wet) => traffic(kind, secs, dir, wet, document.body.dataset.view == "window" ? 1 : .5);
-  let shelf; try { [shelf] = await Promise.all([api.bins(), store.load(), tapeStore.load(), prizeStore.load().catch(() => {})]); } catch (e) { $("loading").textContent = e.message; return; }
-  takeBins(shelf); refresh(); stock(); catIn(); shop.setTapes(tapeStore.items, tapes.loaded); lavaIs(local("lava", null)); paints.dress(); curios.dish(); if (!isLit) shop.incense(false); if (isRain) weather(true); setStack(stack); drawSide(); player.onChange(); $("loading").style.opacity = 0; $("shop").focus({ preventScroll: true }); if (!local("toured", 0)) tour.start(); else if (local("howTokens", 0) < HOWS) tour.start([...NEWS, ...HOW], { first: "Flip it over", skip: "Skip", last: "Got it" });
+  let shelf; try { [shelf] = await Promise.all([api.bins(), store.load(), tapeStore.load(), prizeStore.load().catch(() => {})]); } catch (e) { clearTimeout(note); $("loading").textContent = e.message; return; }
+  takeBins(shelf); refresh(); stock(); catIn(); shop.setTapes(tapeStore.items, tapes.loaded); lavaIs(local("lava", null)); paints.dress(); curios.dish(); if (!isLit) shop.incense(false); if (isRain) weather(true); setStack(stack); drawSide(); player.onChange(); await shop.unlock(); clearTimeout(note); $("loading").style.opacity = 0; $("shop").focus({ preventScroll: true }); if (!local("toured", 0)) tour.start(); else if (local("howTokens", 0) < HOWS) tour.start([...NEWS, ...HOW], { first: "Flip it over", skip: "Skip", last: "Got it" });
 })();
 
 /* ---------- updates (only the installed Mac and Windows apps ever offer one) ---------- */
